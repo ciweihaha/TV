@@ -39,10 +39,25 @@ public final class EpgFetchGuard {
     }
 
     public void recordFailure(String key) {
-        if (key != null) failures.put(key, clock.getAsLong());
+        if (key == null) return;
+        long now = clock.getAsLong();
+        failures.put(key, now);
+        // Keys embed the date, so yesterday's entries are never looked up
+        // again; without eviction the map grows by one entry per URL per
+        // day for the whole process lifetime (a TV app may run for weeks).
+        purgeExpired(now);
     }
 
     public void recordSuccess(String key) {
         if (key != null) failures.remove(key);
+    }
+
+    int size() {
+        purgeExpired(clock.getAsLong());
+        return failures.size();
+    }
+
+    private void purgeExpired(long now) {
+        failures.values().removeIf(failedAt -> now - failedAt >= ttlMs);
     }
 }

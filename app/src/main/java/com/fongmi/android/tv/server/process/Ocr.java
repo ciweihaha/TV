@@ -49,7 +49,9 @@ public final class Ocr {
     }
 
     private boolean isLoopback(IHTTPSession session, String host) {
-        return "127.0.0.1".equals(session.getRemoteIpAddress()) && host != null && LOCAL_HOST.matcher(host).matches();
+        String remote = session.getRemoteIpAddress();
+        boolean loopbackIp = "127.0.0.1".equals(remote) || "::1".equals(remote);
+        return loopbackIp && host != null && LOCAL_HOST.matcher(host).matches();
     }
 
     private Response getStatus(Method method) {
