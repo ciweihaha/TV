@@ -36,6 +36,7 @@ import com.google.common.net.HttpHeaders;
 
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 import jahirfiquitiva.libs.textdrawable.TextDrawable;
@@ -45,7 +46,10 @@ public class ImgUtil {
     private static final int MAX_CACHE_SIZE = 16 * 1024 * 1024;
     private static final int MAX_DATA_URI_LENGTH = 8 * 1024 * 1024;
     private static final Pattern IMAGE_MIME = Pattern.compile("image/[a-z0-9.+-]+");
-    private static final Cache<String, Boolean> failed = CacheBuilder.newBuilder().maximumSize(1024).build();
+    // Expire failures so a transient network error does not blacklist a
+    // poster for the whole process lifetime (a TV app may run for weeks);
+    // 10 minutes still prevents a retry storm on every rebind.
+    private static final Cache<String, Boolean> failed = CacheBuilder.newBuilder().expireAfterWrite(10, TimeUnit.MINUTES).maximumSize(1024).build();
     private static final Cache<String, Image> CACHE = CacheBuilder.newBuilder().maximumWeight(MAX_CACHE_SIZE).weigher((String key, Image value) -> value.data().length).build();
 
     public static void logo(ImageView view) {
@@ -204,6 +208,7 @@ public class ImgUtil {
 
             @Override
             public boolean onResourceReady(Drawable resource, Object model, Target<Drawable> target, DataSource dataSource, boolean isFirstResource) {
+                failed.invalidate(url);
                 return false;
             }
         };
