@@ -25,11 +25,14 @@ import java.util.concurrent.TimeUnit;
 public class Source {
 
     private final List<Extractor> extractors;
+    private final Thunder thunder;
     private long sequence;
+    private long playbackSequence;
     private int active;
 
     public Source() {
-        extractors = List.of(new Push(), new Video(), new WebView(), new Strm(), new Thunder(), new TVBus(), new YouTube());
+        thunder = new Thunder();
+        extractors = List.of(new Push(), new Video(), new WebView(), new Strm(), thunder, new TVBus(), new YouTube());
     }
 
     public static Source get() {
@@ -63,6 +66,18 @@ public class Source {
         return !SourceUrl.isResolved(uri.toString()) && getExtractor(uri) == null;
     }
 
+    public void resolvePreload(Result result) throws Exception {
+        if (result.hasMsg()) return;
+        Uri uri = result.getUrl().uri();
+        if (!YouTube.isYouTube(uri) || !(getExtractor(uri) instanceof YouTube youtube)) return;
+        begin();
+        try {
+            result.setUrl(youtube.fetch(result));
+        } finally {
+            end();
+        }
+    }
+
     private synchronized void begin() {
         if (Thread.currentThread().isInterrupted()) throw new CancellationException();
         sequence++;
@@ -73,6 +88,16 @@ public class Source {
     private synchronized void end() {
         active--;
         notifyAll();
+    }
+
+    private synchronized long beginPlayback() {
+        begin();
+        return ++playbackSequence;
+    }
+
+    private synchronized void completePlayback(long current, Extractor extractor, Result result) {
+        if (current != playbackSequence || Thread.currentThread().isInterrupted()) throw new CancellationException();
+        if (extractor != thunder && result.getResolvedEpisodes().isEmpty()) thunder.stop();
     }
 
     private void addCallable(Iterator<Episode> iterator, List<Callable<List<Episode>>> items) {
@@ -113,7 +138,7 @@ public class Source {
     }
 
     public String fetch(Result result, String id) throws Exception {
-        begin();
+        long current = beginPlayback();
         try {
             id = resolveEpisode(result, id);
             Uri uri = TorrentUrl.match(id) ? UriUtil.uri(id) : result.getUrl().uri();
@@ -123,6 +148,7 @@ public class Source {
             url = extractor == null ? url : extractor.fetch(result, id);
             validateEpisode(result, id);
             BaseLoader.get().requireProxy(url);
+            completePlayback(current, extractor, result);
             return url;
         } finally {
             end();
@@ -142,7 +168,16 @@ public class Source {
         if (SourceUrl.match(id) && result.getResolvedEpisodes().stream().noneMatch(episode -> SourceUrl.same(episode.getUrl(), id))) throw new IllegalArgumentException("Source episode is no longer available");
     }
 
+    public synchronized void prepareVodPlayback() {
+        playbackSequence++;
+        for (Extractor extractor : extractors) {
+            if (extractor == thunder) thunder.cancelPending();
+            else extractor.stop();
+        }
+    }
+
     public synchronized void stop() {
+        playbackSequence++;
         extractors.forEach(Extractor::stop);
     }
 

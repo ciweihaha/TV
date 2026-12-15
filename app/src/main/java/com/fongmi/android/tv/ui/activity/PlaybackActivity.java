@@ -171,7 +171,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
             case KeyEvent.KEYCODE_DPAD_LEFT -> "left";
             case KeyEvent.KEYCODE_DPAD_RIGHT -> "right";
             case KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> "select";
-            case KeyEvent.KEYCODE_BACK -> "prev";
             case KeyEvent.KEYCODE_MEDIA_TOP_MENU -> "menu";
             case KeyEvent.KEYCODE_MENU -> "title-menu";
             case KeyEvent.KEYCODE_TV_CONTENTS_MENU -> "popup";
@@ -1258,7 +1257,7 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
                 PlaybackActivity.this.onStateChanged(playerState);
             }
             View progress = findViewById(R.id.progress);
-            boolean visible = state.started() && state.buffering();
+            boolean visible = state.started() && state.buffering() && state.mediaError() == 0;
             if (progress != null && (progress.getVisibility() == View.VISIBLE) != visible) onWebProgressChanged(visible);
         }
 

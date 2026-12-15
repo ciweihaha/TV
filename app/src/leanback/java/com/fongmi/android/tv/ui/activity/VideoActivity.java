@@ -257,10 +257,6 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost, 
         return VodConfig.get().getSite(getKey());
     }
 
-    private Episode getEpisode() {
-        return mEpisodeAdapter.getActivated();
-    }
-
     private int getScale() {
         return mHistory != null && mHistory.getScale() != -1 ? Math.clamp(mHistory.getScale(), PlayerSetting.MIN_SCALE, PlayerSetting.MAX_SCALE) : PlayerSetting.getScale();
     }
@@ -1768,7 +1764,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost, 
         } else if (isVisible(mBinding.control.getRoot())) {
             hideControl();
         } else if (handleDiscMenuBack()) {
-            return;
+            mInput.cancelSeek();
         } else if (isVisible(mBinding.widget.center)) {
             mInput.cancelSeek();
             hideCenter();
@@ -1786,7 +1782,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost, 
         mInput.cancelSeek();
         mClock.release();
         saveHistory(true);
-        if (isBindingOwner()) DanmakuApi.cancel();
+        if (isBindingOwner()) DanmakuApi.cancelAutomaticSearch();
         RefreshEvent.keep();
         App.removeCallbacks(mR1, mR2, mR3, mR4);
         super.onDestroy();

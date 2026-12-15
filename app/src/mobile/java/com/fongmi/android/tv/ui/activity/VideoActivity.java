@@ -1979,10 +1979,8 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
     protected void onBackInvoked() {
         if (handleWebViewNavigation()) {
             return;
-        } else if (isVisible(mBinding.control.getRoot())) {
+        } else if (handleDiscMenuBack() || isVisible(mBinding.control.getRoot())) {
             hideControl();
-        } else if (handleDiscMenuBack()) {
-            return;
         } else if (isFullscreen() && !isLock()) {
             exitFullscreen();
         } else if (!isLock()) {
@@ -1997,7 +1995,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
         mClock.release();
         saveHistory(true);
         Timer.get().reset();
-        if (isBindingOwner()) DanmakuApi.cancel();
+        if (isBindingOwner()) DanmakuApi.cancelAutomaticSearch();
         RefreshEvent.keep();
         App.removeCallbacks(mR1, mR2, mR3, mR4);
         super.onDestroy();

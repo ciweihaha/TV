@@ -123,7 +123,9 @@ android {
 
 dependencies {
     compileOnly project(':catvod')
-    if (engine != null) implementation project(":${engine}")
+    if (engine != null) implementation(project(":${engine}")) {
+        if (module == 'python') exclude group: 'org.jetbrains', module: 'annotations'
+    }
     if (engine != null) coreLibraryDesugaring libs.desugar
     if (module == 'quickjs') quickjsNative files(repository.file('quickjs/libs/runtime-release.aar'))
 }

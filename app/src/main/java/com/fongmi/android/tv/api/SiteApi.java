@@ -55,11 +55,17 @@ import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import okhttp3.Call;
+import okhttp3.HttpUrl;
 import okhttp3.Response;
 
 public class SiteApi {
+
+    private static final Pattern PIC_HEADERS = Pattern.compile("@(?:Headers|Cookie|Referer|User-Agent)=");
+    private static final Pattern URI_SCHEME = Pattern.compile("[a-zA-Z][a-zA-Z0-9+.-]*:");
 
     public static final String LOCAL = "local_file";
     public static final String PUSH = "push_agent";
@@ -248,7 +254,7 @@ public class SiteApi {
             categoryCache.put(cacheKey, categoryContent);
         }
         SpiderDebug.log("category", categoryContent);
-        return spider ? Result.fromJson(categoryContent) : Result.fromType(site.getType(), categoryContent);
+        return spider ? Result.fromJson(categoryContent) : resolvePics(site, Result.fromType(site.getType(), categoryContent));
     }
 
     /**
@@ -501,7 +507,7 @@ public class SiteApi {
             SourceLatencyTracker.get().record(site.getKey(), (System.nanoTime() - startNanos) / 1_000_000);
         }
         SpiderDebug.log("detail", detailContent);
-        Result result = spider ? Result.fromJson(detailContent) : Result.fromType(site.getType(), detailContent);
+        Result result = spider ? Result.fromJson(detailContent) : resolvePics(site, Result.fromType(site.getType(), detailContent));
         if (push) result.getVod().setId(originalId);
         Source.get().parse(result.getVod().setFlags());
         return result;
@@ -515,9 +521,8 @@ public class SiteApi {
     @NonNull
     public static Result playerContent(@NonNull String key, @NonNull String flag, @NonNull String id, boolean builtin, int qualityPosition) throws Exception {
         SpiderDebug.log("player", "key=%s,flag=%s,id=%s", key, flag, id);
-        Source.get().stop();
-        Result result = loadPlayerContent(key, flag, id, builtin);
-        if (qualityPosition >= 0 && !result.getUrl().getValues().isEmpty()) result.getUrl().set(qualityPosition);
+        Source.get().prepareVodPlayback();
+        Result result = loadPlayerContent(key, flag, id, builtin, qualityPosition);
         return resolvePlayerContent(key, id, result);
     }
 
@@ -532,8 +537,22 @@ public class SiteApi {
 
     @NonNull
     public static Result preloadContent(@NonNull String key, @NonNull String flag, @NonNull String id, boolean builtin) throws Exception {
+        return preloadContent(key, flag, id, builtin, -1);
+    }
+
+    @NonNull
+    public static Result preloadContent(@NonNull String key, @NonNull String flag, @NonNull String id, boolean builtin, int qualityPosition) throws Exception {
         SpiderDebug.log("preload", "key=%s,flag=%s,id=%s", key, flag, id);
-        return loadPlayerContent(key, flag, id, builtin);
+        Result result = loadPlayerContent(key, flag, id, builtin, qualityPosition);
+        Source.get().resolvePreload(result);
+        return result;
+    }
+
+    @NonNull
+    private static Result loadPlayerContent(String key, String flag, String id, boolean builtin, int qualityPosition) throws Exception {
+        Result result = loadPlayerContent(key, flag, id, builtin);
+        if (qualityPosition >= 0 && !result.getUrl().getValues().isEmpty()) result.getUrl().set(qualityPosition);
+        return result;
     }
 
     @NonNull
@@ -667,6 +686,7 @@ public class SiteApi {
 
     @NonNull
     public static Result fetchPic(@NonNull Site site, @NonNull Result result) throws Exception {
+        resolvePics(site, result);
         if (site.getType() > 2 || result.getList().isEmpty() || !result.getVod().getPic().isEmpty()) return result;
         ArrayList<String> ids = new ArrayList<>();
         boolean empty = site.getCategories().isEmpty();
@@ -678,8 +698,28 @@ public class SiteApi {
         params.put("ids", TextUtils.join(",", ids));
         try (Response response = OkHttp.newCall(site.getApi(), site.getHeader(), params).execute()) {
             if (response.body() != null) result.setList(Result.fromType(site.getType(), response.body().string()).getList());
-            return result;
+            return resolvePics(site, result);
         }
+    }
+
+
+    /** Port of upstream 59a7cfa0: resolve relative VOD cover URLs against the site API URL. */
+    private static Result resolvePics(@NonNull Site site, @NonNull Result result) {
+        if (site.getType() > 1) return result;
+        HttpUrl base = HttpUrl.parse(site.getApi());
+        if (base == null) return result;
+        for (Vod vod : result.getList()) resolvePic(vod, base);
+        return result;
+    }
+
+    private static void resolvePic(Vod vod, HttpUrl base) {
+        String pic = vod.getPic();
+        if (pic.isEmpty() || URI_SCHEME.matcher(pic).lookingAt()) return;
+        Matcher matcher = PIC_HEADERS.matcher(pic);
+        int end = matcher.find() ? matcher.start() : pic.length();
+        if (end == 0) return;
+        HttpUrl resolved = base.resolve(pic.substring(0, end));
+        if (resolved != null) vod.setPic(resolved + pic.substring(end));
     }
 
     private static void setTypes(@NonNull Site site, @NonNull Result result) {

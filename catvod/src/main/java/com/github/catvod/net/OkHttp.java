@@ -14,16 +14,22 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.net.Proxy;
+import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
 import okhttp3.Call;
+import okhttp3.ConnectionPool;
+import okhttp3.Dispatcher;
+import okhttp3.Dns;
 import okhttp3.FormBody;
 import okhttp3.Headers;
 import okhttp3.HttpUrl;
@@ -37,37 +43,33 @@ public class OkHttp {
 
     private static final long TIMEOUT = TimeUnit.SECONDS.toMillis(30);
 
-    private ResponseInterceptor responseInterceptor;
-    private RequestInterceptor requestInterceptor;
-    private AuthInterceptor authInterceptor;
+    private final ResponseInterceptor responseInterceptor = new ResponseInterceptor();
+    private final RequestInterceptor requestInterceptor = new RequestInterceptor();
+    private final AuthInterceptor authInterceptor = new AuthInterceptor();
+    private final OkDns dns = new OkDns();
     private OkAuthenticator authenticator;
     private OkProxySelector selector;
     private OkHttpClient client;
     private OkHttpClient player;
-    private OkDns dns;
 
     public static OkHttp get() {
         return Loader.INSTANCE;
     }
 
-    public static synchronized OkDns dns() {
-        if (get().dns != null) return get().dns;
-        return get().dns = new OkDns();
+    public static OkDns dns() {
+        return get().dns;
     }
 
-    public static synchronized ResponseInterceptor responseInterceptor() {
-        if (get().responseInterceptor != null) return get().responseInterceptor;
-        return get().responseInterceptor = new ResponseInterceptor();
+    public static ResponseInterceptor responseInterceptor() {
+        return get().responseInterceptor;
     }
 
-    public static synchronized RequestInterceptor requestInterceptor() {
-        if (get().requestInterceptor != null) return get().requestInterceptor;
-        return get().requestInterceptor = new RequestInterceptor();
+    public static RequestInterceptor requestInterceptor() {
+        return get().requestInterceptor;
     }
 
-    public static synchronized AuthInterceptor authInterceptor() {
-        if (get().authInterceptor != null) return get().authInterceptor;
-        return get().authInterceptor = new AuthInterceptor();
+    public static AuthInterceptor authInterceptor() {
+        return get().authInterceptor;
     }
 
     public static synchronized OkAuthenticator authenticator() {
@@ -87,7 +89,7 @@ public class OkHttp {
 
     public static synchronized OkHttpClient player() {
         if (get().player != null) return get().player;
-        return get().player = getBuilder().build();
+        return get().player = isolatedBuilder().build();
     }
 
     public static Call.Factory player(Auth.Context auth) {
@@ -113,9 +115,29 @@ public class OkHttp {
     }
 
     public static OkHttpClient noRedirect(long timeout) {
-        OkHttpClient.Builder builder = client().newBuilder().connectTimeout(timeout, TimeUnit.MILLISECONDS).readTimeout(timeout, TimeUnit.MILLISECONDS).writeTimeout(timeout, TimeUnit.MILLISECONDS).followRedirects(false).followSslRedirects(false);
+        return noRedirectBuilder().connectTimeout(timeout, TimeUnit.MILLISECONDS).readTimeout(timeout, TimeUnit.MILLISECONDS).writeTimeout(timeout, TimeUnit.MILLISECONDS).build();
+    }
+
+    public static OkHttpClient.Builder noRedirectBuilder() {
+        return noRedirectBuilder(client().newBuilder());
+    }
+
+    static OkHttpClient.Builder noRedirectBuilder(OkHttpClient.Builder builder) {
+        builder.followRedirects(false).followSslRedirects(false);
         builder.interceptors().removeIf(item -> item instanceof ProxyRedirectInterceptor);
-        return builder.build();
+        builder.networkInterceptors().replaceAll(item -> item instanceof ResponseInterceptor response ? response::interceptWithoutRedirects : item);
+        return builder;
+    }
+
+    public static OkHttpClient.Builder isolatedBuilder() {
+        return client().newBuilder().dispatcher(new Dispatcher()).connectionPool(new ConnectionPool());
+    }
+
+    public static OkHttpClient.Builder loopbackBuilder() {
+        OkHttpClient.Builder builder = isolatedBuilder().proxy(Proxy.NO_PROXY).dns(Dns.SYSTEM).followRedirects(false).followSslRedirects(false);
+        builder.interceptors().clear();
+        builder.networkInterceptors().clear();
+        return builder;
     }
 
     public static OkHttpClient client(boolean redirect, long timeout) {
@@ -236,19 +258,32 @@ public class OkHttp {
 
     private static OkHttpClient.Builder getBuilder() {
         OkProxySelector selector = selector();
-        OkHttpClient.Builder builder = new OkHttpClient.Builder().addInterceptor(requestInterceptor()).addInterceptor(authInterceptor()).addInterceptor(new ProxyRedirectInterceptor(selector)).addNetworkInterceptor(responseInterceptor()).connectTimeout(TIMEOUT, TimeUnit.MILLISECONDS).readTimeout(TIMEOUT, TimeUnit.MILLISECONDS).writeTimeout(TIMEOUT, TimeUnit.MILLISECONDS).dns(dns()).hostnameVerifier((hostname, session) -> true).sslSocketFactory(getSSLContext().getSocketFactory(), trustAllCertificates()).followRedirects(false);
-        builder.proxyAuthenticator(authenticator());
-        builder.proxySelector(selector);
-        return builder;
+        ResponseInterceptor response = responseInterceptor();
+        X509TrustManager trustManager = trustAllCertificates();
+        return new OkHttpClient.Builder()
+                .addInterceptor(requestInterceptor())
+                .addInterceptor(authInterceptor())
+                .addInterceptor(new ProxyRedirectInterceptor(selector))
+                .addInterceptor(response::interceptWebSocket)
+                .addNetworkInterceptor(response)
+                .connectTimeout(TIMEOUT, TimeUnit.MILLISECONDS)
+                .readTimeout(TIMEOUT, TimeUnit.MILLISECONDS)
+                .writeTimeout(TIMEOUT, TimeUnit.MILLISECONDS)
+                .dns(dns())
+                .proxySelector(selector)
+                .proxyAuthenticator(authenticator())
+                .hostnameVerifier((hostname, session) -> true)
+                .sslSocketFactory(createSslSocketFactory(trustManager), trustManager)
+                .followRedirects(false);
     }
 
-    private static SSLContext getSSLContext() {
+    private static SSLSocketFactory createSslSocketFactory(X509TrustManager trustManager) {
         try {
             SSLContext context = SSLContext.getInstance("TLS");
-            context.init(null, new TrustManager[]{trustAllCertificates()}, new SecureRandom());
-            return context;
-        } catch (Throwable e) {
-            return null;
+            context.init(null, new TrustManager[]{trustManager}, new SecureRandom());
+            return context.getSocketFactory();
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Unable to initialize TLS", e);
         }
     }
 
@@ -280,6 +315,6 @@ public class OkHttp {
     }
 
     private static class Loader {
-        static volatile OkHttp INSTANCE = new OkHttp();
+        static final OkHttp INSTANCE = new OkHttp();
     }
 }

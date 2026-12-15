@@ -27,3 +27,5 @@ include ':nodejs'
 include ':quickjs'
 include ':thunder'
 rootProject.name = "TV"
+
+if (file('test.gradle').isFile()) apply from: 'test.gradle'
