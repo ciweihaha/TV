@@ -53,9 +53,9 @@ public class Config {
     private String assrt;
 
     /** 新装默认点播地址（用户自有聚合源，20 站合一）。只在地址为空时填入，绝不覆盖用户已填的值。 */
-    public static final String DEFAULT_VOD_URL = "https://live.ciweihaha.win/vod.json";
+    public static final String DEFAULT_VOD_URL = "https://live.ciweihaha.dpdns.org/vod.json";
     /** 新装默认直播地址。只在地址为空时填入，绝不覆盖用户已填的值。 */
-    public static final String DEFAULT_LIVE_URL = "https://live.ciweihaha.win/live.m3u";
+    public static final String DEFAULT_LIVE_URL = "https://live.ciweihaha.dpdns.org/live.m3u";
 
     public static List<Config> arrayFrom(String str) {
         Type listType = TypeToken.getParameterized(List.class, Config.class).getType();
@@ -95,6 +95,18 @@ public class Config {
         AppDatabase.get().getConfigDao().delete(url, type);
     }
 
+    /** 域名迁移（2026-12-15）：已存地址若在已过期的旧域名 ciweihaha.win 下，改写到新域名 ciweihaha.dpdns.org 并存回；其他地址不动。 */
+    private static void migrateLegacyDomain(Config item) {
+        String url = item.getUrl();
+        if (url == null) return;
+        String migrated = url.replace(".ciweihaha.win", ".ciweihaha.dpdns.org")
+                .replace("//ciweihaha.win", "//ciweihaha.dpdns.org");
+        if (!migrated.equals(url)) {
+            item.setUrl(migrated);
+            item.save();
+        }
+    }
+
     public static Config vod() {
         Config item = AppDatabase.get().getConfigDao().findOne(0);
         if (item == null) return create(0, DEFAULT_VOD_URL);
@@ -102,6 +114,7 @@ public class Config {
             item.setUrl(DEFAULT_VOD_URL);
             item.save();
         }
+        migrateLegacyDomain(item);
         return item;
     }
 
@@ -114,6 +127,7 @@ public class Config {
             item.setUrl(DEFAULT_LIVE_URL);
             item.save();
         }
+        migrateLegacyDomain(item);
         return item;
     }
 
