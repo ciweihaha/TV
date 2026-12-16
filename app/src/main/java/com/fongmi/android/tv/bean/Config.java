@@ -11,6 +11,7 @@ import androidx.room.PrimaryKey;
 
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.db.AppDatabase;
+import com.fongmi.android.tv.utils.LegacyDomain;
 import com.github.catvod.utils.Prefers;
 import com.google.gson.annotations.SerializedName;
 import com.google.gson.reflect.TypeToken;
@@ -99,8 +100,7 @@ public class Config {
     private static void migrateLegacyDomain(Config item) {
         String url = item.getUrl();
         if (url == null) return;
-        String migrated = url.replace(".ciweihaha.win", ".ciweihaha.dpdns.org")
-                .replace("//ciweihaha.win", "//ciweihaha.dpdns.org");
+        String migrated = LegacyDomain.migrate(url);
         if (!migrated.equals(url)) {
             item.setUrl(migrated);
             item.save();
