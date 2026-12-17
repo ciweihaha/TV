@@ -33,7 +33,7 @@ public class Decoder {
             HttpUrl httpUrl = res.request().url();
             int size = HttpUrl.parse(url).querySize();
             if (httpUrl.querySize() == size) url = httpUrl.toString();
-            String text = verify(url, res.body().string());
+            String text = verify(url, OkHttp.readLimitedString(res.body(), OkHttp.MAX_STRING_BYTES));
             String authorization = res.isSuccessful() ? res.request().header(HttpHeaders.AUTHORIZATION) : null;
             return new Content(text, httpUrl.toString(), authorization, res.isSuccessful());
         }

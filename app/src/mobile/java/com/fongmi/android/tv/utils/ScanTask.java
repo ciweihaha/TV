@@ -93,7 +93,7 @@ public class ScanTask {
             public void onResponse(@NonNull Call call, @NonNull Response response) {
                 try (Response res = response) {
                     if (!res.isSuccessful() || res.body() == null) return;
-                    Device device = Device.objectFrom(res.body().string());
+                    Device device = Device.objectFrom(OkHttp.readLimitedString(res.body(), 64L * 1024));
                     if (device != null && device.isApp()) App.post(() -> publish(device, id));
                 } catch (Exception ignored) {
                 } finally {

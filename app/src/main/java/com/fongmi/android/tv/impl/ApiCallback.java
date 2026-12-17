@@ -7,6 +7,7 @@ import androidx.annotation.NonNull;
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.utils.ResUtil;
+import com.github.catvod.net.OkHttp;
 
 import java.io.IOException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -25,7 +26,7 @@ public record ApiCallback<T>(int requestId, AtomicInteger currentId, Parser<T> p
     }
 
     public static String read(Response response) throws IOException {
-        String text = response.body().string();
+        String text = OkHttp.readLimitedString(response.body(), OkHttp.MAX_STRING_BYTES);
         if (!response.isSuccessful()) throw new IOException("HTTP " + response.code() + " " + response.message());
         if (TextUtils.isEmpty(text)) throw new IOException(ResUtil.getString(R.string.error_empty));
         return text;

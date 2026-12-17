@@ -194,8 +194,19 @@ public class Path {
     }
 
     public static byte[] readToByte(InputStream is) throws IOException {
+        // 整份进内存的读法封顶 64MiB：调用方读的都是配置/清单/脚本
+        // 这类小文件，超限只可能是坏文件，不能无上限撑死进程；
+        // 写文件那几条路（write/copy）流式落盘，不受此限
         try (InputStream input = is; ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
-            transfer(input, bos);
+            byte[] buffer = new byte[BUFFER_SIZE];
+            long total = 0;
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Canceled");
+                total += read;
+                if (total > 64L * 1024 * 1024) throw new IOException("File is too large");
+                bos.write(buffer, 0, read);
+            }
             return bos.toByteArray();
         }
     }

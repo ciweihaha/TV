@@ -169,7 +169,11 @@ public class SearchFragment extends BaseFragment implements MenuProvider, WordAd
         return new Callback() {
             @Override
             public void onResponse(@NonNull Call call, @NonNull Response response) throws IOException {
-                String result = response.body().string();
+                // 响应必须关：原先读完不关，连接回不了连接池，频繁输字查联想会攒满连接
+                String result;
+                try (response) {
+                    result = OkHttp.readLimitedString(response.body(), 2L * 1024 * 1024);
+                }
                 if (TextUtils.isEmpty(result)) return;
                 App.post(() -> setWordAdapter(result, hot));
             }

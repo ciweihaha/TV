@@ -43,6 +43,9 @@ public class OkHttp {
 
     private static final long TIMEOUT = TimeUnit.SECONDS.toMillis(30);
 
+    /** 文本响应上限：站点/配置 JSON 真实量级远小于此；超限按失败处理，不能无上限读进内存撑死低内存盒子。 */
+    public static final long MAX_STRING_BYTES = 16L * 1024 * 1024;
+
     private final ResponseInterceptor responseInterceptor = new ResponseInterceptor();
     private final RequestInterceptor requestInterceptor = new RequestInterceptor();
     private final AuthInterceptor authInterceptor = new AuthInterceptor();
@@ -147,7 +150,7 @@ public class OkHttp {
     public static String string(String url) {
         if (!url.startsWith("http")) return "";
         try (Response res = newCall(url).execute()) {
-            return res.body().string();
+            return readLimitedString(res.body(), MAX_STRING_BYTES);
         } catch (Exception e) {
             e.printStackTrace();
             return "";
@@ -157,7 +160,7 @@ public class OkHttp {
     public static String string(String url, Map<String, String> headers) {
         if (!url.startsWith("http")) return "";
         try (Response res = newCall(url, headers).execute()) {
-            return res.body().string();
+            return readLimitedString(res.body(), MAX_STRING_BYTES);
         } catch (Exception e) {
             e.printStackTrace();
             return "";
@@ -245,7 +248,7 @@ public class OkHttp {
     }
 
     public static String readLimitedString(ResponseBody body, long maxBytes) throws IOException {
-        return new String(readLimited(body, maxBytes), StandardCharsets.UTF_8);
+        return body == null ? "" : new String(readLimited(body, maxBytes), StandardCharsets.UTF_8);
     }
 
     private static HttpUrl buildUrl(String url, ArrayMap<String, String> params) throws IOException {

@@ -18,13 +18,13 @@ import com.google.common.net.HttpHeaders;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 import okhttp3.Response;
 
 public class LiveParser {
 
-    private static final Pattern M3U = Pattern.compile("^(?!.*#genre#).*#EXTM3U.*", Pattern.MULTILINE);
 
     private static final String GROUP_TOKEN = "group-title=\"";
     private static final String TVG_NAME_TOKEN = "tvg-name=\"";
@@ -79,7 +79,8 @@ public class LiveParser {
         if (!url.startsWith("http")) return "";
         Map<String, String> headers = live.getHeaders();
         try (Response response = OkHttp.newCall(url, headers, Auth.Context.NONE).execute()) {
-            String text = response.body().string();
+            // 直播列表封顶 32MiB：真实列表几百 KB，超限是坏源，不能无上限读进内存
+            String text = OkHttp.readLimitedString(response.body(), 32L * 1024 * 1024);
             if (live.getUrl().startsWith("proxy://") && !response.isSuccessful()) throw new ExtractException(text);
             if (response.isSuccessful()) live.setAuth(Auth.capture(live.getUrl(), headers, response.request().url().toString(), response.request().header(HttpHeaders.AUTHORIZATION)));
             return text;
@@ -88,9 +89,45 @@ public class LiveParser {
 
     public static void text(Live live, String text) {
         if (!live.getGroups().isEmpty()) return;
-        if (M3U.matcher(text).find()) m3u(live, text);
+        if (isM3u(text)) m3u(live, text);
         else txt(live, text);
         apply(live);
+    }
+
+    /**
+     * 是不是 M3U：存在一行含 #EXTM3U 且该行不含 #genre#（与原
+     * 多行正则语义一致）。原正则对大列表逐行回溯扫描、整行无换行
+     * 时更慢；这里按下标逐行 contains，不拷贝、不回溯。
+     */
+    static boolean isM3u(String text) {
+        int index = text.indexOf("#EXTM3U");
+        while (index >= 0) {
+            int lineStart = text.lastIndexOf('\n', index) + 1;
+            int lineEnd = text.indexOf('\n', index);
+            if (lineEnd < 0) lineEnd = text.length();
+            int genre = text.indexOf("#genre#", lineStart);
+            if (genre < 0 || genre >= lineEnd) return true;
+            index = text.indexOf("#EXTM3U", lineEnd);
+        }
+        return false;
+    }
+
+    /**
+     * 按下标逐行扫：原先 replace 拷贝整份文本再 split 拷一份行
+     * 数组，大直播列表（几 MB）要多占两份内存。行尾 \r 去掉，
+     * 与原先先把 \r\n 换成 \n 的效果一致。
+     */
+    private static void lines(String text, Predicate<String> action) {
+        int length = text.length();
+        int pos = 0;
+        while (pos <= length) {
+            int end = text.indexOf('\n', pos);
+            if (end < 0) end = length;
+            int lineEnd = end > pos && text.charAt(end - 1) == '\r' ? end - 1 : end;
+            if (!action.test(text.substring(pos, lineEnd))) return;
+            if (end == length) break;
+            pos = end + 1;
+        }
     }
 
     private static void json(Live live, String text) {
@@ -111,10 +148,9 @@ public class LiveParser {
     private static void m3u(Live live, String text) {
         Setting setting = Setting.create();
         Catchup catchup = Catchup.create();
-        Channel channel = Channel.create("");
-        text = text.replace("\r\n", "\n").replace("\r", "");
-        for (String line : text.split("\n")) {
-            if (Thread.interrupted()) break;
+        Channel[] current = {Channel.create("")};
+        lines(text, line -> {
+            if (Thread.currentThread().isInterrupted()) return false;
             if (setting.find(line)) {
                 setting.check(line);
             } else if (line.startsWith("#EXTM3U")) {
@@ -126,32 +162,32 @@ public class LiveParser {
                 if (live.getEpg().isEmpty()) live.setEpg(extract(line, "tvg-url=", "url-tvg="));
             } else if (line.startsWith("#EXTINF:")) {
                 Group group = live.find(Group.create(extractAttr(line, GROUP_TOKEN), live.isPass()));
-                channel = group.find(Channel.create(extractName(line)));
-                channel.setUa(extractAttr(line, HTTP_USER_AGENT_TOKEN));
-                channel.setTvgName(extractAttr(line, TVG_NAME_TOKEN));
-                channel.setNumber(extractAttr(line, TVG_CHNO_TOKEN));
-                channel.setLogo(extractAttr(line, TVG_LOGO_TOKEN));
-                channel.setTvgId(extractAttr(line, TVG_ID_TOKEN));
+                current[0] = group.find(Channel.create(extractName(line)));
+                current[0].setUa(extractAttr(line, HTTP_USER_AGENT_TOKEN));
+                current[0].setTvgName(extractAttr(line, TVG_NAME_TOKEN));
+                current[0].setNumber(extractAttr(line, TVG_CHNO_TOKEN));
+                current[0].setLogo(extractAttr(line, TVG_LOGO_TOKEN));
+                current[0].setTvgId(extractAttr(line, TVG_ID_TOKEN));
                 Catchup unknown = Catchup.create();
                 unknown.setType(extractAttr(line, CATCHUP_TOKEN));
                 unknown.setSource(extractAttr(line, CATCHUP_SOURCE_TOKEN));
                 unknown.setReplace(extractAttr(line, CATCHUP_REPLACE_TOKEN));
-                channel.setCatchup(Catchup.decide(unknown, catchup));
+                current[0].setCatchup(Catchup.decide(unknown, catchup));
             } else if (!line.startsWith("#") && line.contains("://")) {
                 int pipe = line.indexOf('|');
                 if (pipe >= 0) setting.headers(line.substring(pipe + 1));
-                channel.getUrls().add(pipe < 0 ? line : line.substring(0, pipe));
-                setting.copy(channel).clear();
+                current[0].getUrls().add(pipe < 0 ? line : line.substring(0, pipe));
+                setting.copy(current[0]).clear();
             }
-        }
+            return true;
+        });
     }
 
     private static void txt(Live live, String text) {
         Setting setting = Setting.create();
-        text = text.replace("\r\n", "\n").replace("\r", "");
-        for (String line : text.split("\n")) {
-            if (Thread.interrupted()) break;
-            if (line.isEmpty()) continue;
+        lines(text, line -> {
+            if (Thread.currentThread().isInterrupted()) return false;
+            if (line.isEmpty()) return true;
             String[] split = line.split(",", 2);
             if (setting.find(line)) setting.check(line);
             if (line.contains("#genre#")) setting.clear();
@@ -167,7 +203,8 @@ public class LiveParser {
                     setting.copy(channel);
                 }
             }
-        }
+            return true;
+        });
     }
 
     private static class Setting {

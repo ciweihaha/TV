@@ -37,7 +37,7 @@ public final class NewPipeImpl extends Downloader {
         }
         try (okhttp3.Response response = OkHttp.client().newCall(builder.build()).execute(); ResponseBody body = response.body()) {
             if (response.code() == 429) throw new ReCaptchaException("reCaptcha Challenge requested", request.url());
-            return new Response(response.code(), response.message(), response.headers().toMultimap(), body.string(), response.request().url().toString());
+            return new Response(response.code(), response.message(), response.headers().toMultimap(), OkHttp.readLimitedString(body, OkHttp.MAX_STRING_BYTES), response.request().url().toString());
         }
     }
 

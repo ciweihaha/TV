@@ -139,7 +139,7 @@ public class SyncDialog extends DeviceDialog {
             @Override
             public void onResponse(@NonNull Call call, @NonNull Response response) {
                 try (Response res = response) {
-                    boolean accepted = res.isSuccessful() && res.body() != null && res.body().string().equals("OK");
+                    boolean accepted = res.isSuccessful() && res.body() != null && OkHttp.readLimitedString(res.body(), 1024).equals("OK");
                     App.post(() -> onSyncResponse(id, accepted));
                 } catch (IOException e) {
                     onFailure(call, e);

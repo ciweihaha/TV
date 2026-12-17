@@ -87,7 +87,7 @@ public class RuntimeInstaller {
         try (Response response = call.execute()) {
             signal.throwIfCanceled();
             if (!response.isSuccessful()) throw new IOException("Runtime catalog HTTP " + response.code());
-            JSONObject catalog = new JSONObject(response.body().string());
+            JSONObject catalog = new JSONObject(OkHttp.readLimitedString(response.body(), 4L * 1024 * 1024));
             signal.throwIfCanceled();
             return catalog;
         } catch (JSONException e) {

@@ -101,7 +101,10 @@ public final class Archive {
     }
 
     public static boolean zipDecompress(File target, File path) {
-        return zipDecompress(target, path, Integer.MAX_VALUE, Long.MAX_VALUE);
+        // 默认也封顶：局域网上传的 zip 解压，原先条目数与解压总量
+        // 都无上限，zip 炸弹能把电视存储/inode 写满。正常配置包
+        // 远小于 10 万条目 / 2GiB；字幕包另有更严的上限
+        return zipDecompress(target, path, 100_000, 2L * 1024 * 1024 * 1024);
     }
 
     public static boolean zipDecompress(File target, File path, int maxEntries, long maxBytes) {

@@ -78,7 +78,7 @@ public final class DanmakuApi {
     }
 
     private static String read(Response response) throws IOException {
-        String text = response.body().string();
+        String text = OkHttp.readLimitedString(response.body(), OkHttp.MAX_STRING_BYTES);
         if (!response.isSuccessful()) throw new IOException("HTTP " + response.code() + " " + response.message());
         if (TextUtils.isEmpty(text)) throw new IOException(ResUtil.getString(R.string.error_empty));
         return text;

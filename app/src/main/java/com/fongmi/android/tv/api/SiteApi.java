@@ -158,7 +158,7 @@ public class SiteApi {
         if (!site.getExt().isEmpty()) params.put("extend", site.getExt());
         Call call = site.getExt().length() <= 1000 ? OkHttp.newCall(site.getApi(), site.getHeader(), params) : OkHttp.newCall(site.getApi(), site.getHeader(), OkHttp.toBody(params));
         try (Response response = call.execute()) {
-            return response.body() == null ? "" : response.body().string();
+            return OkHttp.readLimitedString(response.body(), OkHttp.MAX_STRING_BYTES);
         }
     }
 
@@ -209,7 +209,7 @@ public class SiteApi {
             homeCache.put(cacheKey, new HomeEntry(home, video));
         } else {
             try (Response response = OkHttp.newCall(site.getApi(), site.getHeader()).execute()) {
-                home = response.body() == null ? "" : response.body().string();
+                home = OkHttp.readLimitedString(response.body(), OkHttp.MAX_STRING_BYTES);
             }
             video = "";
             SpiderDebug.log("home", home);
@@ -697,7 +697,7 @@ public class SiteApi {
         params.put("ac", ac(site.getType()));
         params.put("ids", TextUtils.join(",", ids));
         try (Response response = OkHttp.newCall(site.getApi(), site.getHeader(), params).execute()) {
-            if (response.body() != null) result.setList(Result.fromType(site.getType(), response.body().string()).getList());
+            result.setList(Result.fromType(site.getType(), OkHttp.readLimitedString(response.body(), OkHttp.MAX_STRING_BYTES)).getList());
             return resolvePics(site, result);
         }
     }
