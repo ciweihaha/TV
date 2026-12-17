@@ -36,7 +36,6 @@ public class CastDialog extends DeviceDialog {
     private final OkHttpClient client;
 
     private CastVideo video;
-    private boolean fm;
 
     public CastDialog() {
         client = OkHttp.client(Constant.TIMEOUT_SYNC);
@@ -51,13 +50,12 @@ public class CastDialog extends DeviceDialog {
     }
 
     private static CastDialog createInternal(PlayerManager player, boolean app) {
-        CastDialog dialog = new CastDialog();
-        dialog.fm = app;
-        dialog.video = CastVideo.create(player, dialog.fm ? player.getPosition() : C.TIME_UNSET);
+        CastVideo video = CastVideo.create(player, app ? player.getPosition() : C.TIME_UNSET);
         Bundle args = new Bundle();
-        args.putBoolean("app", dialog.fm);
-        args.putString("video", App.gson().toJson(dialog.video));
-        args.putString("config", VodConfig.get().getConfig().toString());
+        args.putBoolean("app", app);
+        args.putString("video", App.gson().toJson(video));
+        if (app) args.putString("config", VodConfig.get().getConfig().toString());
+        CastDialog dialog = new CastDialog();
         dialog.setArguments(args);
         return dialog;
     }
@@ -74,14 +72,12 @@ public class CastDialog extends DeviceDialog {
 
     @Override
     protected boolean includeAppDevices() {
-        return fm;
+        return requireArguments().getBoolean("app");
     }
 
     @Override
     protected void initView() {
-        Bundle args = requireArguments();
-        fm = args.getBoolean("app");
-        video = App.gson().fromJson(args.getString("video"), CastVideo.class);
+        video = App.gson().fromJson(requireArguments().getString("video"), CastVideo.class);
         super.initView();
         binding.title.setText(R.string.device_cast_title);
     }
