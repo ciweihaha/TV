@@ -61,6 +61,10 @@ public class SettingPlayerActivity extends BaseActivity implements UaListener, B
         if (PlayerSetting.isBackgroundPiP()) PlayerSetting.putBackground(1);
         mBinding.buffer.setVisibility(exo ? View.VISIBLE : View.GONE);
         mBinding.mpvConf.setVisibility(exo ? View.GONE : View.VISIBLE);
+        mBinding.engine.setNextFocusDownId(exo ? R.id.output : R.id.mpvConf);
+        int nextFocusUpId = exo ? R.id.engine : R.id.mpvConf;
+        mBinding.output.setNextFocusUpId(nextFocusUpId);
+        mBinding.preload.setNextFocusUpId(nextFocusUpId);
         int nextFocusDownId = exo ? R.id.buffer : R.id.ua;
         mBinding.adblock.setNextFocusDownId(nextFocusDownId);
         mBinding.background.setNextFocusDownId(nextFocusDownId);

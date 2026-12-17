@@ -424,9 +424,9 @@ public class VodPlaybackController {
     }
 
     public void replay() {
-        if (state.getHistory() != null) state.getHistory().setPosition(C.TIME_UNSET);
-        if (isResolvedPlayback() || isPlaybackResolutionFailed()) reloadPlayback();
-        else if (host.isPlayerEmpty()) refresh();
+        History history = state.getHistory();
+        if (history != null) history.setPosition(C.TIME_UNSET);
+        if (isResolvedPlayback() || isPlaybackResolutionFailed() || host.isPlayerEmpty()) reloadPlayback();
         else host.replay(startPositionMs());
     }
 
@@ -521,7 +521,7 @@ public class VodPlaybackController {
         History history = currentHistory();
         host.setPlaybackEnding(history == null ? 0 : history.getEnding());
         historyPolicy.updateProgress(history, time, position, duration);
-        if (history != null && duration > 0 && history.getEnding() > 0 && history.getEnding() + position >= duration) {
+        if (history != null && duration > 0 && history.getEnding() > 0 && history.getEnding() < duration && history.getEnding() + position >= duration) {
             skipEnding(history, duration, request);
             return;
         }
