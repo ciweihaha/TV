@@ -37,6 +37,7 @@ public class ModuleActivity extends BaseActivity {
         models = new ModuleViewModel[]{ModuleViewModel.get(this, RuntimeModule.BDJ), ModuleViewModel.get(this, RuntimeModule.PYTHON), ModuleViewModel.get(this, RuntimeModule.NODEJS), ModuleViewModel.get(this, RuntimeModule.QUICKJS), ModuleViewModel.get(this, RuntimeModule.THUNDER), ModuleViewModel.get(this, RuntimeModule.MPV)};
         items = new ItemModuleBinding[]{mBinding.bdj, mBinding.python, mBinding.nodejs, mBinding.quickjs, mBinding.thunder, mBinding.mpv};
         for (int i = 0; i < items.length; i++) bind(items[i], models[i], i);
+        mBinding.mpv.getRoot().setNextFocusUpId(mBinding.check.getId());
         mBinding.check.requestFocus();
     }
 

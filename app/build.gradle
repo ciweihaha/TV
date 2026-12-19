@@ -20,8 +20,8 @@ android {
         applicationId "com.fongmi.android.tv"
         minSdk libs.versions.minSdk.get().toInteger()
         targetSdk libs.versions.targetSdk.get().toInteger()
-        versionCode 630
-        versionName "5.9.39"
+        versionCode 631
+        versionName "5.9.40"
         manifestPlaceholders.runtimeCatalog = providers.gradleProperty('tvRuntimeCatalog').getOrElse('https://raw.githubusercontent.com/ciweihaha/TV-runtime/main/catalog.json')
         javaCompileOptions {
             annotationProcessorOptions {
@@ -80,6 +80,8 @@ android {
         exclude group: 'stax', module: 'stax-api'
         exclude group: 'xpp3', module: 'xpp3'
         exclude group: 'com.android.support'
+        exclude group: 'org.jupnp', module: 'org.jupnp.transport.jetty9'
+        exclude group: 'org.jupnp', module: 'org.jupnp.transport.javax.servlet'
         resolutionStrategy {
             force libs.okhttp
         }
