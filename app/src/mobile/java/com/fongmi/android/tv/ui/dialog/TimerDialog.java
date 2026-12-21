@@ -9,6 +9,7 @@ import androidx.annotation.Nullable;
 import androidx.viewbinding.ViewBinding;
 
 import com.fongmi.android.tv.databinding.DialogTimerBinding;
+import com.fongmi.android.tv.ui.activity.PlaybackActivity;
 import com.fongmi.android.tv.utils.Timer;
 import com.fongmi.android.tv.utils.Util;
 
@@ -38,9 +39,10 @@ public class TimerDialog extends BaseBottomSheetDialog implements Timer.Callback
 
     @Override
     protected void initView() {
-        onTick(Timer.get().getTick());
-        binding.list.setVisibility(Timer.get().isRunning() ? View.GONE : View.VISIBLE);
-        binding.timer.setVisibility(Timer.get().isRunning() ? View.VISIBLE : View.GONE);
+        boolean running = Timer.get().isRunning(getControlId());
+        onTick(running ? Timer.get().getTick() : 0);
+        binding.list.setVisibility(running ? View.GONE : View.VISIBLE);
+        binding.timer.setVisibility(running ? View.VISIBLE : View.GONE);
     }
 
     @Override
@@ -54,18 +56,22 @@ public class TimerDialog extends BaseBottomSheetDialog implements Timer.Callback
         binding.time4.setOnClickListener(this::setTimer);
     }
 
+    private String getControlId() {
+        return ((PlaybackActivity) requireActivity()).getPlaybackControlId();
+    }
+
     private void setTimer(View view) {
         int minutes = Integer.parseInt(view.getTag().toString());
-        Timer.get().set(TimeUnit.MINUTES.toMillis(minutes));
+        Timer.get().set(TimeUnit.MINUTES.toMillis(minutes), getControlId());
         dismiss();
     }
 
     private void onDelay(View view) {
-        Timer.get().delay();
+        Timer.get().delay(getControlId());
     }
 
     private void onReset(View view) {
-        Timer.get().reset();
+        Timer.get().reset(getControlId());
         dismiss();
     }
 

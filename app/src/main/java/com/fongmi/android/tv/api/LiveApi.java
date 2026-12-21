@@ -5,6 +5,7 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.fongmi.android.tv.Constant;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.api.config.LiveConfig;
 import com.fongmi.android.tv.api.loader.BaseLoader;
@@ -24,9 +25,15 @@ import com.github.catvod.net.OkHttp;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 
+import java.io.IOException;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.concurrent.TimeUnit;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.Call;
+import okhttp3.Response;
 
 public class LiveApi {
 
@@ -38,6 +45,9 @@ public class LiveApi {
     private static final Cache<String, String> epgJsonCache = CacheBuilder.newBuilder().expireAfterWrite(1, TimeUnit.DAYS).maximumSize(512).build();
 
     private static final EpgFetchGuard EPG_GUARD = new EpgFetchGuard();
+    private static final String EPG_DATE = "{date}";
+    private static final int XML_HISTORY_DAYS = 3;
+    private static final long XML_HISTORY_BUDGET = TimeUnit.MILLISECONDS.toNanos(Constant.TIMEOUT_EPG - 500);
 
     public static void parse(@NonNull Live item) throws Exception {
         LiveParser.start(item.recent());
@@ -91,8 +101,9 @@ public class LiveApi {
 
     @NonNull
     public static Epg getEpg(@NonNull Channel item, @NonNull ZoneId zoneId) {
-        for (int offset = -1; offset <= 1; offset++) fetchEpgDay(item, zoneId, offset);
-        return item.getData(zoneId).selected();
+        String source = item.getEpg();
+        if (source.startsWith("http")) loadEpg(item, source, zoneId);
+        return item.getGuide(zoneId).selected();
     }
 
     @NonNull
@@ -176,5 +187,71 @@ public class LiveApi {
         long lastEnd = 0;
         for (EpgData data : existing.getList()) lastEnd = Math.max(lastEnd, data.getEndTime());
         return lastEnd > 0 && lastEnd <= now;
+    private static void loadEpg(Channel item, String source, ZoneId zoneId) {
+        LocalDate today = LocalDate.now(zoneId);
+        if (source.contains(EPG_DATE)) loadDatedEpg(item, source, today, zoneId);
+        else loadSharedEpg(item, source, today, zoneId);
+    }
+
+    private static void loadDatedEpg(Channel item, String source, LocalDate today, ZoneId zoneId) {
+        long historyDeadline = System.nanoTime() + XML_HISTORY_BUDGET;
+        for (int offset = -1; offset <= 1; offset++) {
+            if (Thread.currentThread().isInterrupted()) return;
+            String date = today.plusDays(offset).format(Formatters.DATE);
+            if (!hasEpgDay(item, date)) loadEpgDay(item, source, date, zoneId);
+        }
+        if (item.hasXmlEpgApi(source)) loadXmlHistory(item, source, today, zoneId, historyDeadline);
+    }
+
+    private static void loadEpgDay(Channel item, String source, String date, ZoneId zoneId) {
+        List<Epg> days = Epg.parseDays(OkHttp.string(source.replace(EPG_DATE, date)), item.getTvgId(), zoneId);
+        if (days.isEmpty() || Thread.currentThread().isInterrupted()) return;
+        if (!days.get(0).isXml()) {
+            item.setData(days.get(0));
+            return;
+        }
+        item.setXmlEpgApi(source);
+        for (Epg epg : days) if (epg.equal(date)) item.setData(epg);
+    }
+
+    private static void loadSharedEpg(Channel item, String source, LocalDate today, ZoneId zoneId) {
+        if (Thread.currentThread().isInterrupted() || hasEpgWindow(item, today)) return;
+        List<Epg> days = Epg.parseDays(OkHttp.string(source), item.getTvgId(), zoneId);
+        if (days.isEmpty() || Thread.currentThread().isInterrupted()) return;
+        if (days.get(0).isXml()) item.setXmlData(days, false);
+        else item.setData(days.get(0));
+    }
+
+    private static boolean hasEpgWindow(Channel item, LocalDate today) {
+        for (int offset = -1; offset <= 1; offset++) if (!hasEpgDay(item, today.plusDays(offset).format(Formatters.DATE))) return false;
+        return true;
+    }
+
+    private static void loadXmlHistory(Channel item, String source, LocalDate today, ZoneId zoneId, long deadline) {
+        for (int offset = -2; offset >= -XML_HISTORY_DAYS; offset--) {
+            if (deadline - System.nanoTime() <= 0 || Thread.currentThread().isInterrupted()) return;
+            String date = today.plusDays(offset).format(Formatters.DATE);
+            if (hasEpgDay(item, date)) continue;
+            String xml = readXmlHistory(source.replace(EPG_DATE, date), deadline);
+            if (xml.isEmpty()) continue;
+            Epg epg = EpgParser.getEpgDays(xml, item.getTvgId(), zoneId).get(date);
+            if (Thread.currentThread().isInterrupted()) return;
+            if (epg != null) item.setData(epg);
+        }
+    }
+
+    private static String readXmlHistory(String url, long deadline) {
+        Call call = OkHttp.newCall(url);
+        call.timeout().deadlineNanoTime(deadline);
+        try (Response response = call.execute()) {
+            return response.body().string();
+        } catch (IOException e) {
+            Log.w(TAG, "XML EPG history request failed", e);
+            return "";
+        }
+    }
+
+    private static boolean hasEpgDay(Channel item, String date) {
+        return item.getDataList().stream().anyMatch(epg -> epg.equal(date));
     }
 }

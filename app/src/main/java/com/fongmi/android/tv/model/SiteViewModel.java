@@ -34,7 +34,7 @@ public class SiteViewModel extends ViewModel {
         search = new MutableLiveData<>();
         action = new MutableLiveData<>();
         tasks = new ViewModelTaskRunner<>(TaskType.class, App::post);
-        searches = new ViewModelSearchRunner();
+        searches = new ViewModelSearchRunner(App::post);
     }
 
     public LiveData<Result> getResult() {
@@ -110,7 +110,7 @@ public class SiteViewModel extends ViewModel {
     }
 
     public void searchContent(List<Site> sites, String keyword, boolean quick) {
-        searches.start(sites, site -> new SearchTask(site, keyword, quick, "1"), search::postValue, quick);
+        searches.start(sites, site -> new SearchTask(site, keyword, quick, "1"), search::setValue, quick);
     }
 
     private void execute(TaskType type, MutableLiveData<Result> liveData, Callable<Result> callable) {

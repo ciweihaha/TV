@@ -89,7 +89,8 @@ public class PlayerManager implements ParseCallback {
     private ParseJob parseJob;
     private PlaySpec spec;
     private Player player;
-    private String playbackId;
+    private final PlaybackReporter playbackReporter = new PlaybackReporter(this::getPlayer);
+    private volatile String playbackId;
     private long playbackAttempt;
     private float speedBeforePress = Float.NaN;
     private long danmakuTimeOffsetMs;
@@ -116,6 +117,7 @@ public class PlayerManager implements ParseCallback {
     }
 
     public void release() {
+        playbackReporter.clear();
         timeshift.clear();
         App.removeCallbacks(runnable);
         stopParse();
@@ -247,6 +249,7 @@ public class PlayerManager implements ParseCallback {
     public void updateKey(String oldKey, String newKey) {
         if (spec == null || !oldKey.equals(spec.getKey())) return;
         spec.setKey(newKey);
+        playbackReporter.updateMediaId(newKey);
         MediaItem current = player.getCurrentMediaItem();
         if (current != null) player.replaceMediaItem(player.getCurrentMediaItemIndex(), current.buildUpon().setMediaId(newKey).build());
     }
@@ -717,6 +720,7 @@ public class PlayerManager implements ParseCallback {
     }
 
     public void stop() {
+        playbackReporter.clear();
         timeshift.clear();
         endSpeedPress();
         pendingPreload = null;
@@ -725,7 +729,12 @@ public class PlayerManager implements ParseCallback {
         stopParse();
     }
 
+    public void stopForEpisodeTransition() {
+        stop();
+    }
+
     public void clearMediaItems() {
+        playbackReporter.clear();
         timeshift.clear();
         endSpeedPress();
         clearPreload();
@@ -735,6 +744,7 @@ public class PlayerManager implements ParseCallback {
     }
 
     public void prepareForReplacement() {
+        playbackReporter.clear();
         timeshift.clear();
         endSpeedPress();
         reset();
@@ -796,6 +806,7 @@ public class PlayerManager implements ParseCallback {
     }
 
     public void clear() {
+        playbackReporter.clear();
         spec = null;
     }
 
@@ -945,6 +956,7 @@ public class PlayerManager implements ParseCallback {
     }
 
     public void parse(PlaySpec spec, Result result, boolean useParse, long startPositionMs) {
+        playbackReporter.clear();
         stopParse();
         pendingStartPositionMs = startPositionMs;
         this.spec = spec;
@@ -972,6 +984,7 @@ public class PlayerManager implements ParseCallback {
         boolean newContent = newMedia && (current == null || !TextUtils.equals(current.mediaId, spec.getKey()));
         boolean playWhenReady = player.getPlayWhenReady();
         ensureEngine(spec.checkUa());
+        if (newMedia) playbackReporter.bind(spec.getPlaybackReporter(), spec.getKey());
         if (newMedia) timeshift.start(spec);
         Float initialSpeed = spec.getInitialSpeed();
         if (newMedia && initialSpeed != null) applySpeed(initialSpeed);
@@ -1187,8 +1200,10 @@ public class PlayerManager implements ParseCallback {
     }
 
     private void applyPreloadTransition(PendingPreload preload, PlaySpec next, long oldPositionMs, long duration) {
+        playbackReporter.finish(oldPositionMs, duration);
         queuedPreload = null;
         spec = next;
+        playbackReporter.bind(spec.getPlaybackReporter(), spec.getKey());
         beginPlaybackAttempt(true);
         endSpeedPress();
         initTrack = false;
@@ -1247,12 +1262,18 @@ public class PlayerManager implements ParseCallback {
 
         @Override
         public void onPositionDiscontinuity(@NonNull Player.PositionInfo oldPosition, @NonNull Player.PositionInfo newPosition, int reason) {
+            playbackReporter.onPositionDiscontinuity(oldPosition, newPosition, reason);
             PendingPreload preload = queuedPreload;
             if (preload == null || newPosition.mediaItem == null) return;
             long duration = getPreviousDuration(oldPosition.mediaItemIndex);
             PlaySpec next = engine.consumePreload(newPosition.mediaItem);
             if (next != preload.spec()) return;
             applyPreloadTransition(preload, next, oldPosition.contentPositionMs, duration);
+        }
+
+        @Override
+        public void onEvents(@NonNull Player player, @NonNull Player.Events events) {
+            playbackReporter.onEvents();
         }
 
         @Override

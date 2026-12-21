@@ -16,14 +16,20 @@ public final class VodPlayRequest {
     private final boolean builtin;
     private final int qualityPosition;
     private final long startPositionMs;
+    private final boolean replay;
 
     private VodPlayRequest(String key, String flag, String id, boolean builtin, int qualityPosition, long startPositionMs) {
+        this(key, flag, id, builtin, qualityPosition, startPositionMs, false);
+    }
+
+    private VodPlayRequest(String key, String flag, String id, boolean builtin, int qualityPosition, long startPositionMs, boolean replay) {
         this.flag = flag == null ? "" : flag;
         this.key = key == null ? "" : key;
         this.id = id == null ? "" : id;
         this.builtin = builtin;
         this.qualityPosition = qualityPosition;
         this.startPositionMs = startPositionMs;
+        this.replay = replay;
     }
 
     public static VodPlayRequest create(String key, Flag flag, Episode episode) {
@@ -43,7 +49,15 @@ public final class VodPlayRequest {
     }
 
     public VodPlayRequest withEpisode(Episode episode) {
-        return new VodPlayRequest(key, flag, episode.getUrl(), builtin, qualityPosition, startPositionMs);
+        return new VodPlayRequest(key, flag, episode.getUrl(), builtin, qualityPosition, startPositionMs, replay);
+    }
+
+    VodPlayRequest asReplay() {
+        return new VodPlayRequest(key, flag, id, builtin, qualityPosition, C.TIME_UNSET, true);
+    }
+
+    boolean isReplay() {
+        return replay;
     }
 
     public String getFlag() {

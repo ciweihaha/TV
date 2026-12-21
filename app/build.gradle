@@ -20,8 +20,8 @@ android {
         applicationId "com.fongmi.android.tv"
         minSdk libs.versions.minSdk.get().toInteger()
         targetSdk libs.versions.targetSdk.get().toInteger()
-        versionCode 631
-        versionName "5.9.40"
+        versionCode 632
+        versionName "5.9.41"
         manifestPlaceholders.runtimeCatalog = providers.gradleProperty('tvRuntimeCatalog').getOrElse('https://raw.githubusercontent.com/ciweihaha/TV-runtime/main/catalog.json')
         javaCompileOptions {
             annotationProcessorOptions {
@@ -127,6 +127,7 @@ dependencies {
     implementation libs.customactivityoncrash
     implementation libs.eventbus
     implementation libs.flexbox
+    implementation libs.httpcore5
     implementation libs.material
     implementation libs.materialdesigncolors
     implementation libs.nanohttpd

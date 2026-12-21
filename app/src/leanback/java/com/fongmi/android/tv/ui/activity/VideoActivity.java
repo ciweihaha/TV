@@ -305,7 +305,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost, 
         externalPlaybackCompleted = false;
         saveHistory(true);
         mVod.reset();
-        setIntent(intent);
+        setPlaybackIntent(intent);
         renderFallbackName(getName());
         updateNavigationKey();
         checkId();
@@ -624,7 +624,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost, 
         mInput.cancelSeek();
         ExternalPlayback.apply(result, getIntent());
         startPositionMs = ExternalPlayback.takePosition(getIntent(), startPositionMs);
-        if (startWebPlayback(mBinding.video, result)) return;
+        if (startWebPlayback(mBinding.video, result, metadata)) return;
         startPlayer(getHistoryKey(), result, useParse, getSite().getTimeout(), startPositionMs, metadata);
     }
 
@@ -1360,11 +1360,6 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost, 
         }
 
         @Override
-        public boolean isExternalPlaybackActive() {
-            return isWebPlaybackActive();
-        }
-
-        @Override
         public void onPlay() {
             VideoActivity.this.onPlay();
         }
@@ -1657,6 +1652,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost, 
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        KeyEvent playbackEvent = pairPlaybackKeyRelease(event);
         int keyCode = event.getKeyCode();
         if (keyCode == KeyEvent.KEYCODE_MENU && KeyUtil.isActionDown(event)) mInput.cancelSeek();
         boolean discMenuShortcut = keyCode == KeyEvent.KEYCODE_MEDIA_TOP_MENU || keyCode == KeyEvent.KEYCODE_TV_CONTENTS_MENU;
@@ -1669,7 +1665,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost, 
         if (isFullscreen() && KeyUtil.isMenuKey(event)) onToggle();
         if (isVisible(mBinding.control.getRoot())) setR1Callback();
         if (isVisible(mBinding.control.getRoot())) mFocus2 = getCurrentFocus();
-        if (isFullscreen() && isGone(mBinding.control.getRoot()) && service() != null && mInput.onKeyEvent(event)) return true;
+        if (isFullscreen() && isGone(mBinding.control.getRoot()) && service() != null && mInput.onKeyEvent(playbackEvent)) return true;
         if (KeyUtil.isMediaFastForward(event)) return onSeekForward();
         if (KeyUtil.isMediaRewind(event)) return onSeekBack();
         return super.dispatchKeyEvent(event);

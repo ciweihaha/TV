@@ -331,8 +331,9 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
         externalPlaybackCompleted = false;
         mBinding.swipeLayout.setRefreshing(true);
         saveHistory(true);
+        stopBackgroundAudio();
         mVod.reset();
-        setIntent(intent);
+        setPlaybackIntent(intent);
         renderFallbackName(getName());
         updateNavigationKey();
         checkControl();
@@ -633,6 +634,12 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
         checkControl();
     }
 
+    private void stopBackgroundAudio() {
+        if (!isAudioOnly()) return;
+        if (isBindingOwner()) stopPlaybackForRefresh();
+        setAudioOnly(false);
+    }
+
     @Override
     public void resetPlaybackForError(String msg) {
         mBinding.swipeLayout.setEnabled(true);
@@ -676,7 +683,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
     public void startPlayback(Result result, boolean useParse, long startPositionMs, MediaMetadata metadata) {
         ExternalPlayback.apply(result, getIntent());
         startPositionMs = ExternalPlayback.takePosition(getIntent(), startPositionMs);
-        if (startWebPlayback(mBinding.video, result)) return;
+        if (startWebPlayback(mBinding.video, result, metadata)) return;
         startPlayer(getHistoryKey(), result, useParse, getSite().getTimeout(), startPositionMs, metadata);
     }
 
@@ -1467,11 +1474,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
         }
 
         @Override
-        public boolean isExternalPlaybackActive() {
-            return isWebPlaybackActive();
-        }
-
-        @Override
         public void onPlay() {
             VideoActivity.this.onPlay();
         }
@@ -1503,8 +1505,8 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
 
         @Override
         public void onAudio() {
-            Util.moveToBackground(VideoActivity.this);
             setAudioOnly(true);
+            Util.moveToBackground(VideoActivity.this);
         }
     };
 
@@ -1620,7 +1622,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
 
     private void updatePlayControl(boolean isPlaying) {
         mBinding.control.play.setImageResource(isPlaying ? androidx.media3.ui.R.drawable.exo_icon_pause : androidx.media3.ui.R.drawable.exo_icon_play);
-        mPiP.update(this, isPlaying);
+        mPiP.update(this, isPlaying, getPlaybackControlId());
     }
 
     @Override
@@ -1742,6 +1744,10 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
     private void onPlay() {
         if (resumeWebPlayback()) return;
         if (controller() == null) return;
+        if (isBindingOwner() && player().hasPlaySpec() && player().getCurrentMediaItem() == null) {
+            mVod.refresh();
+            return;
+        }
         if (mHistory != null && isEnded() && !isDiscMenuActive() && !isIsoPlaybackOngoing()) controller().seekTo(mVod.openingPositionMs());
         if (!player().isEmpty() && isIdle()) controller().prepare();
         if (isEnded() && isIsoPlaybackOngoing()) controller().setPlayWhenReady(true);
@@ -1785,7 +1791,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
 
     @Override
     public void onCasted() {
-        player().stop();
+        completeCast();
     }
 
     @Override
@@ -1916,7 +1922,8 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
         super.onUserLeaveHint();
         if (isRedirect()) return;
         if (isLock()) App.post(this::onLock, 500);
-        if (service() == null) return;
+        if (!isBindingOwner() || !isWebPlaybackActive() && !isPlaybackCurrent()) return;
+        mPiP.update(this, isPlayingForControls(), getPlaybackControlId());
         if (hasWebMediaTarget()) mPiP.enter(this, getWebVideoWidth(), getWebVideoHeight());
         else if (!isWebPlaybackActive() && player().haveTrack(C.TRACK_TYPE_VIDEO)) mPiP.enter(this, player().getVideoWidth(), player().getVideoHeight());
     }
@@ -1930,6 +1937,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
     }
 
     private void onEnterPictureInPicture() {
+        setAudioOnly(false);
         if (!isFullscreen()) setVideoView(true);
         dismissDialogs();
         hideControl();
@@ -1961,7 +1969,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
     protected void onStart() {
         super.onStart();
         mClock.stop().start();
-        setAudioOnly(false);
         setStop(false);
     }
 
@@ -1994,7 +2001,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
     protected void onDestroy() {
         mClock.release();
         saveHistory(true);
-        Timer.get().reset();
+        Timer.get().reset(getPlaybackControlId());
         if (isBindingOwner()) DanmakuApi.cancelAutomaticSearch();
         RefreshEvent.keep();
         App.removeCallbacks(mR1, mR2, mR3, mR4);

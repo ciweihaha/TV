@@ -14,10 +14,13 @@ import com.fongmi.android.tv.gson.HeaderAdapter;
 import com.fongmi.android.tv.gson.MsgAdapter;
 import com.fongmi.android.tv.gson.SkipAdapter;
 import com.fongmi.android.tv.gson.UrlAdapter;
+import com.fongmi.android.tv.player.PlaybackReporter;
 import com.fongmi.android.tv.setting.DanmakuSetting;
 import com.fongmi.android.tv.utils.Util;
+import com.github.catvod.crawler.Spider;
 import com.github.catvod.utils.Auth;
 import com.github.catvod.utils.Trans;
+import com.google.gson.JsonObject;
 import com.google.gson.annotations.JsonAdapter;
 import com.google.gson.annotations.SerializedName;
 
@@ -70,6 +73,10 @@ public class Result implements Parcelable {
     private transient boolean direct;
     /** 归并拉取时全部成员都失败（见 SiteApi）：与“站点没给总页数”不同，total=0 在此不代表“未知、可继续加载”。 */
     private transient boolean allFailed;
+    private transient PlaybackReporter.Target playbackReporter;
+
+    @SerializedName("playbackReport")
+    private JsonObject playbackReport;
 
     @SerializedName("msg")
     @JsonAdapter(MsgAdapter.class)
@@ -137,6 +144,19 @@ public class Result implements Parcelable {
     public static Result fromJson(String str) {
         Result result = objectFrom(str);
         return result == null ? empty() : result.trans();
+    }
+
+    public boolean hasPlaybackReport() {
+        return playbackReport != null;
+    }
+
+    public void bindPlaybackReporter(Spider spider, PlaybackReporter.Action action) {
+        if (hasPlaybackReport()) playbackReporter = new PlaybackReporter.Target(spider, action, playbackReport);
+    }
+
+    @Nullable
+    public PlaybackReporter.Target getPlaybackReporter() {
+        return playbackReporter;
     }
 
     public static Result fromXml(String str) {
@@ -275,7 +295,8 @@ public class Result implements Parcelable {
     }
 
     public Auth.Context getAuth() {
-        return auth;
+        Auth.Context smb = url == null ? null : url.getSmbAuth();
+        return smb == null ? auth : smb;
     }
 
     public void setAuth(Auth.Context auth) {
