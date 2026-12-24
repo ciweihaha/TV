@@ -199,8 +199,6 @@ public class EpgParser {
         ProgrammeResult result = new ProgrammeResult(new HashMap<>(), new HashMap<>());
         Map<String, Map<String, Set<String>>> seen = new HashMap<>();
         for (String xmlId : data.ids) processChannel(data, liveChannelMap, zoneId, xmlId, result, seen);
-        result.epgMap.values().forEach(days -> days.values().forEach(epg -> epg.getList().sort(Comparator.comparingLong(EpgData::getStartTime))));
-        for (String xmlId : data.ids) processChannel(data, liveChannelMap, zoneId, xmlId, result);
         return result;
     }
 
@@ -213,19 +211,6 @@ public class EpgParser {
         List<Map<String, Set<EpgData>>> schedules = new ArrayList<>(targets.size());
         for (String id : targets) {
             if (!src.isEmpty()) result.srcMap.putIfAbsent(id, src);
-            addProgrammeEntries(result.epgMap, seen, id, entries, zoneId, targets);
-        }
-    }
-
-    private static void addProgrammeEntries(Map<String, Map<String, Epg>> epgMap, Map<String, Map<String, Set<String>>> seen, String id, List<EpgData> entries, ZoneId zoneId, Set<String> targets) {
-        for (EpgData entry : entries) addProgrammeEntry(epgMap, seen, id, entry, zoneId, targets);
-    }
-
-    private static void addProgrammeEntry(Map<String, Map<String, Epg>> epgMap, Map<String, Map<String, Set<String>>> seen, String id, EpgData entry, ZoneId zoneId, Set<String> targets) {
-        String date = Instant.ofEpochMilli(entry.getStartTime()).atZone(zoneId).format(Formatters.DATE);
-        List<EpgData> list = epgMap.computeIfAbsent(id, k -> new TreeMap<>()).computeIfAbsent(date, d -> Epg.create(id, d)).getList();
-        Set<String> keys = seen.computeIfAbsent(id, k -> new HashMap<>()).computeIfAbsent(date, d -> new HashSet<>());
-        if (keys.add(entry.getStartTime() + "|" + entry.getEndTime() + "|" + entry.getTitle())) list.add(targets.size() == 1 ? entry : copyEntry(entry));
             if (!entries.isEmpty()) schedules.add(result.programmes.computeIfAbsent(id, key -> new TreeMap<>()));
         }
         for (EpgData entry : entries) {
