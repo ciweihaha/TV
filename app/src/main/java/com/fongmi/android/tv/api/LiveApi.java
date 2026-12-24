@@ -187,6 +187,8 @@ public class LiveApi {
         long lastEnd = 0;
         for (EpgData data : existing.getList()) lastEnd = Math.max(lastEnd, data.getEndTime());
         return lastEnd > 0 && lastEnd <= now;
+    }
+
     private static void loadEpg(Channel item, String source, ZoneId zoneId) {
         LocalDate today = LocalDate.now(zoneId);
         if (source.contains(EPG_DATE)) loadDatedEpg(item, source, today, zoneId);
