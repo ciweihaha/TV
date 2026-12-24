@@ -273,23 +273,19 @@ public class Channel {
         return getData(ZoneId.systemDefault());
     }
 
-    public void setData(Epg data) {
-        if (dataList == null) dataList = new ArrayList<>();
-        dataList.removeIf(e -> e.equal(data.getDate()));
-        dataList.add(data);
-        dataCache = null;
-    }
-
     /** Drop the cached EPG for one day so it is re-downloaded (stale-day refetch). */
     public void removeData(String date) {
         if (dataList == null) return;
         dataList.removeIf(e -> e.equal(date));
         dataCache = null;
+    }
+
     public synchronized void setData(Epg data) {
         List<Epg> days = new ArrayList<>(getDataList());
         days.removeIf(epg -> epg.equal(data.getDate()));
         days.add(data);
         dataList = days;
+        dataCache = null;
     }
 
     public synchronized void setXmlData(Collection<Epg> days, boolean replace) {
