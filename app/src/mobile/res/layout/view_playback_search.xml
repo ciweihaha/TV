@@ -8,7 +8,7 @@
     android:paddingTop="24dp"
     android:paddingBottom="16dp">
 
-    <com.fongmi.android.tv.ui.custom.CustomEditText
+    <com.google.android.material.textfield.TextInputEditText
         android:id="@+id/keyword"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -21,7 +21,7 @@
         android:singleLine="true"
         android:textSize="14sp" />
 
-    <com.fongmi.android.tv.ui.custom.CustomEditText
+    <com.google.android.material.textfield.TextInputEditText
         android:id="@+id/episode"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -40,7 +40,7 @@
         android:layout_width="40dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="12dp"
-        android:background="@drawable/selector_chip_round"
+        android:background="?attr/selectableItemBackgroundBorderless"
         android:focusable="true"
         android:padding="8dp"
         android:src="@drawable/ic_keyboard_search" />
@@ -50,7 +50,7 @@
         android:layout_width="40dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
-        android:background="@drawable/selector_chip_round"
+        android:background="?attr/selectableItemBackgroundBorderless"
         android:focusable="true"
         android:padding="8dp"
         android:src="@drawable/ic_action_setting" />
