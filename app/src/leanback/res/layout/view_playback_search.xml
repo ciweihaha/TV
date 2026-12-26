@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.appcompat.widget.LinearLayoutCompat xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="24dp"
+    android:paddingTop="24dp"
+    android:paddingBottom="16dp">
+
+    <com.fongmi.android.tv.ui.custom.CustomEditText
+        android:id="@+id/keyword"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="2"
+        android:background="@drawable/shape_danmaku_search_keyword"
+        android:hint="@string/search_keyword"
+        android:imeOptions="actionSearch"
+        android:inputType="textCapWords|textAutoCorrect|textAutoComplete"
+        android:maxLength="255"
+        android:singleLine="true"
+        android:textSize="14sp" />
+
+    <com.fongmi.android.tv.ui.custom.CustomEditText
+        android:id="@+id/episode"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:background="@drawable/shape_danmaku_search_keyword"
+        android:hint="@string/search_keyword"
+        android:imeOptions="actionSearch"
+        android:inputType="text"
+        android:maxLength="64"
+        android:singleLine="true"
+        android:textSize="14sp" />
+
+    <com.fongmi.android.tv.ui.custom.DialogActionView
+        android:id="@+id/searchButton"
+        android:layout_width="40dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:background="@drawable/selector_chip_round"
+        android:focusable="true"
+        android:padding="8dp"
+        android:src="@drawable/ic_keyboard_search" />
+
+    <com.fongmi.android.tv.ui.custom.DialogActionView
+        android:id="@+id/searchSource"
+        android:layout_width="40dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:background="@drawable/selector_chip_round"
+        android:focusable="true"
+        android:padding="8dp"
+        android:src="@drawable/ic_action_setting" />
+
+</androidx.appcompat.widget.LinearLayoutCompat>
