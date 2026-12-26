@@ -36,10 +36,16 @@ public class Epg {
     }
 
     public static Epg objectFrom(String str, String key, String date, ZoneId zoneId) {
-        if (Json.firstNonBlank(str) != '{') return EpgParser.getEpg(str, key, date, zoneId);
+        if (firstNonBlank(str) != '{') return EpgParser.getEpg(str, key, date, zoneId);
         JsonObject json = parseJson(str);
         if (json == null) return EpgParser.getEpg(str, key, date, zoneId);
         return objectFrom(json, key, zoneId);
+    }
+
+    private static char firstNonBlank(String str) {
+        if (str == null) return 0;
+        for (int i = 0; i < str.length(); i++) if (!Character.isWhitespace(str.charAt(i))) return str.charAt(i);
+        return 0;
     }
 
     public static List<Epg> parseDays(String str, String key, ZoneId zoneId) {

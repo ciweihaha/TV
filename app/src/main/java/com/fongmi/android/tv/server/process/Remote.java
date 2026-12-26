@@ -374,7 +374,7 @@ public class Remote implements Process {
         return response(status, "application/json; charset=utf-8", body.toString());
     }
 
-    private Response response(Status status, String text) {
+    public Response response(Status status, String text) {
         return response(status, status == Status.OK ? "application/json; charset=utf-8" : "text/plain; charset=utf-8", text);
     }
 

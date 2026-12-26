@@ -115,14 +115,6 @@ public class LivePlaybackController {
         long position = host.getPlayerPosition();
         long duration = data.getEndTime() - data.getStartTime();
         state.rememberCatchup(CatchupResumeTracker.key(active.getChannel().getName(), data.getStartTime(), data.getStart(), data.getTitle()), position, duration);
-        if (channel == null || data == null || !data.isValidRange()) return false;
-        if (!data.isSelected()) {
-            if (!channel.hasCatchup() && !channel.isRtsp()) return false;
-            host.renderEpgSelection(data);
-            startPositionMs = C.TIME_UNSET;
-        }
-        requestPlayback(LivePlayRequest.catchup(channel, data, startPositionMs), false);
-        return true;
     }
 
     public void onPlaybackResult(PlaybackResult<LivePlayRequest> playback) {

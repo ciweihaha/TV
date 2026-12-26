@@ -10,6 +10,10 @@ public final class ConcatenatingUrl {
         return url != null && url.contains("***") && url.contains("|||");
     }
 
+    public static boolean isValid(String url) {
+        return matches(url) && !parse(url).isEmpty();
+    }
+
     public static List<Segment> parse(String url) {
         if (!matches(url)) return List.of();
         try {

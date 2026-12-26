@@ -860,7 +860,7 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
         if (!isFinishing() && (closePage || closeOnPlaybackReplacement())) finish();
         playbackReplaced = true;
         PlayerSeekView seekView = getSeekView();
-        seekView.cancelScrubbing();
+        setScrubbing(false);
         playbackPlayerState.setValue(null);
         pendingResume = null;
         if (isWebPlaybackActive()) pauseWebPlaybackForResume();

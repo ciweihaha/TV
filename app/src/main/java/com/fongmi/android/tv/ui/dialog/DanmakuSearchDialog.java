@@ -83,11 +83,6 @@ public final class DanmakuSearchDialog extends BaseBottomSheetDialog implements 
     }
 
     @Override
-    protected int getSideSheetWidth() {
-        return PlaybackDialog.usesSideSheet(requireActivity()) ? PlaybackDialog.getSideSheetWidth() : 0;
-    }
-
-    @Override
     protected void initView() {
         if (requireDialog() instanceof SideSheetDialog) binding.recycler.setMaxHeight(0);
         binding.recycler.setAdapter(adapter);

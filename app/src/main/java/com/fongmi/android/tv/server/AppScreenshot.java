@@ -131,9 +131,8 @@ public final class AppScreenshot {
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private boolean copyRetainedFrame(Frame frame, SurfaceView surface, Handler handler) {
         if (!(activity instanceof PlaybackActivity playback) || playback.getPlaybackPlayerView().getVideoSurfaceView() != surface) return false;
-        PlaybackService service = Server.get().getService();
-        if (service == null || !(service.player().getVideoSettingEventSource() instanceof ExoPlayer player)) return false;
-        return player.copyRetainedVideoFrame(surface, frame.bitmap, this::onSurfaceCopied, handler);
+        // Retained-frame copy needs a Media3 fork API not in this build; fall back to PixelCopy.
+        return false;
     }
 
     private void onSurfaceCopied(int status) {

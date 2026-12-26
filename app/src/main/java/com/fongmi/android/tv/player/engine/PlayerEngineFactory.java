@@ -48,7 +48,7 @@ public final class PlayerEngineFactory {
     }
 
     static boolean requiresExo(PlaySpec spec) {
-        return isCmg(spec) || "smb".equals(UriUtil.scheme(spec.getUrl())) || (spec.getDrm() != null && !MpvPlayer.supportsDrm(MediaItemFactory.from(spec)));
+        return isCmg(spec) || "smb".equals(UriUtil.scheme(spec.getUrl())) || spec.getDrm() != null;
     }
 
     private static boolean isCmg(PlaySpec spec) {
