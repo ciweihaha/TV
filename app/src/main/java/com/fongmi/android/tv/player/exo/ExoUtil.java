@@ -13,12 +13,10 @@ import androidx.media3.common.MimeTypes;
 import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.decoder.ffmpeg.FfmpegMotionRenderersFactory;
 import androidx.media3.exoplayer.DecoderManager;
-import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.LoadControl;
 import androidx.media3.exoplayer.Renderer;
 import androidx.media3.exoplayer.RenderersFactory;
-import androidx.media3.exoplayer.analytics.PlayerId;
 import androidx.media3.exoplayer.audio.AudioRendererEventListener;
 import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider;
@@ -34,7 +32,6 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.player.track.LangUtil;
 import com.fongmi.android.tv.setting.OutputSetting;
-import com.fongmi.android.tv.setting.PlayerSetting;
 import com.fongmi.android.tv.setting.SpeedSetting;
 import com.github.catvod.utils.Auth;
 
@@ -55,12 +52,9 @@ public final class ExoUtil {
     }
 
     static LoadControl buildLoadControl(int maxPreloadBufferBytes) {
-        int buffer = PlayerSetting.getBuffer();
-        return new DefaultLoadControl.Builder()
-                .setBufferDurationsMsForStreaming(DefaultLoadControl.DEFAULT_MIN_BUFFER_MS * buffer, DefaultLoadControl.DEFAULT_MAX_BUFFER_MS * buffer, DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS, DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS)
-                .setBufferDurationsMsForLocalPlayback(DefaultLoadControl.DEFAULT_MIN_BUFFER_FOR_LOCAL_PLAYBACK_MS * buffer, DefaultLoadControl.DEFAULT_MAX_BUFFER_FOR_LOCAL_PLAYBACK_MS * buffer, DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_FOR_LOCAL_PLAYBACK_MS, DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_FOR_LOCAL_PLAYBACK_MS)
-                .setPlayerTargetBufferBytes(PlayerId.PRELOAD.name, maxPreloadBufferBytes)
-                .build();
+        // Live timelines get capped 15s/30s buffers inside LiveLoadControl;
+        // VOD keeps the Media3 defaults scaled by the user's buffer setting.
+        return new LiveLoadControl(maxPreloadBufferBytes);
     }
 
     public static Map<String, String> extractHeaders(MediaItem item) {

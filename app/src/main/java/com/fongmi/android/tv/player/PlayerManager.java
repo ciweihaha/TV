@@ -44,6 +44,7 @@ import com.fongmi.android.tv.player.engine.PlayerEngine;
 import com.fongmi.android.tv.player.engine.PlayerEngineFactory;
 import com.fongmi.android.tv.player.exo.ExoCommand;
 import com.fongmi.android.tv.player.exo.ExoPlayerEngine;
+import com.fongmi.android.tv.player.exo.LiveLoadControl;
 import com.fongmi.android.tv.player.media.MediaItemFactory;
 import com.fongmi.android.tv.player.media.PlaySpec;
 import com.fongmi.android.tv.player.mpv.MpvPlayerEngine;
@@ -101,6 +102,7 @@ public class PlayerManager implements ParseCallback {
     private boolean browseItemReady;
     private boolean danmakuEnabled;
     private boolean refreshAttempted;
+    private boolean liveWasReady;
     private boolean mpvDrmExoFallback;
     private boolean initTrack;
     private final List<Track> pendingTrackRestore = new ArrayList<>();
@@ -1277,12 +1279,41 @@ public class PlayerManager implements ParseCallback {
         }
 
         @Override
+        public void onMediaItemTransition(@Nullable MediaItem mediaItem, int reason) {
+            liveWasReady = false;
+        }
+
+        @Override
         public void onPlaybackStateChanged(int state) {
             if (state == Player.STATE_READY || state == Player.STATE_ENDED) App.removeCallbacks(runnable);
             if (state == Player.STATE_READY) {
                 refreshAttempted = false;
+                liveWasReady = player.isCurrentMediaItemLive() && !timeshift.isActive();
                 startPreloadIfReady();
+            } else if (state == Player.STATE_BUFFERING) {
+                jumpToLiveEdgeIfBehind();
+            } else if (state == Player.STATE_ENDED || state == Player.STATE_IDLE) {
+                liveWasReady = false;
             }
+        }
+
+        // After a rebuffer, a live player that fell behind the edge by more
+        // than half the window jumps back to the default (edge) position
+        // instead of chasing stale segments that are about to leave the
+        // window. Initial buffering, catch-up/timeshift, paused playback and
+        // unbounded streams (FLV) never jump.
+        private void jumpToLiveEdgeIfBehind() {
+            if (!liveWasReady || engine == null || engine.getType() != PlayerEngine.Type.EXO) return;
+            if (timeshift.isActive() || !player.getPlayWhenReady() || !player.isCurrentMediaItemLive()) return;
+            Timeline timeline = player.getCurrentTimeline();
+            if (timeline.isEmpty()) return;
+            Timeline.Window window = timeline.getWindow(player.getCurrentMediaItemIndex(), new Timeline.Window());
+            if (!window.isLive() || !window.isSeekable) return;
+            long positionMs = player.getCurrentPosition();
+            if (!LiveLoadControl.shouldJumpToLiveEdge(window.getDurationMs(), positionMs, window.getDefaultPositionMs())) return;
+            liveWasReady = false;
+            Log.i("TV-Playback", "event=liveEdgeJump positionMs=" + positionMs + " windowMs=" + window.getDurationMs());
+            player.seekToDefaultPosition();
         }
 
         @Override
