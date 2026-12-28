@@ -20,6 +20,7 @@ public final class EndTrimMediaSource extends WrappingMediaSource {
 
   private long endTrimDurationMs;
   private Timeline childTimeline;
+  private boolean clipped;
 
   public EndTrimMediaSource(MediaSource mediaSource, long endTrimDurationMs) {
     super(mediaSource);
@@ -36,8 +37,13 @@ public final class EndTrimMediaSource extends WrappingMediaSource {
     }
   }
 
-  public boolean isEndTrimActive() {
+  private boolean hasTrim() {
     return endTrimDurationMs != C.TIME_UNSET && endTrimDurationMs > 0;
+  }
+
+  /** True only when the timeline was actually clipped (not merely requested). */
+  public boolean isEndTrimActive() {
+    return clipped;
   }
 
   /** The original (untrimmed) duration, or {@link C#TIME_UNSET} if unknown. */
@@ -57,7 +63,8 @@ public final class EndTrimMediaSource extends WrappingMediaSource {
   }
 
   private Timeline clipTimeline(Timeline timeline) {
-    if (!isEndTrimActive() || timeline.isEmpty() || timeline.getPeriodCount() != 1) {
+    clipped = false;
+    if (!hasTrim() || timeline.isEmpty() || timeline.getPeriodCount() != 1) {
       return timeline;
     }
     Timeline.Window firstWindow = new Timeline.Window();
@@ -71,6 +78,7 @@ public final class EndTrimMediaSource extends WrappingMediaSource {
       return timeline;
     }
     final long trimmedDurationUs = durationUs - trimUs;
+    clipped = true;
     return new ForwardingTimeline(timeline) {
       @Override
       public Timeline.Window getWindow(

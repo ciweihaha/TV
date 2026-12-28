@@ -540,9 +540,9 @@ public class VodPlaybackController {
         if (request == null) return;
         preloader.onTimeChanged();
         History history = currentHistory();
-        host.setPlaybackEnding(history == null ? 0 : history.getEnding());
+        host.setPlaybackEnding(duration > 0 ? VodSkipPolicy.effectiveEndingMs(history, duration) : history == null ? 0 : history.getEnding());
         historyPolicy.updateProgress(history, time, position, duration);
-        if (history != null && duration > 0 && history.getEnding() > 0 && history.getEnding() < duration && history.getEnding() + position >= duration) {
+        if (VodSkipPolicy.shouldSkipEnding(history, position, duration)) {
             skipEnding(history, duration, request);
             return;
         }
@@ -551,7 +551,15 @@ public class VodPlaybackController {
     }
 
     private void skipEnding(History history, long duration, VodPlayRequest request) {
-        if (!host.isPlaybackEndingManaged() && !manualEndingTriggered) {
+        // Do not defer to the player's end-trim alone: the trim only clips the
+        // timeline for single-period known-duration sources, and a clipped
+        // timeline does not always deliver STATE_ENDED (e.g. setting the
+        // ending while already inside the credits, multi-period HLS, MPV).
+        // The manual jump is the reliable path; if the trim already advanced
+        // to the preloaded next episode, the playing request has changed and
+        // this tick belongs to the new episode, whose position is outside
+        // the ending zone, so no double skip occurs.
+        if (!manualEndingTriggered) {
             boolean triggered = skipToEnd(history, duration);
             if (state.getPlayingRequest() == request) manualEndingTriggered = triggered;
         }
@@ -576,7 +584,13 @@ public class VodPlaybackController {
         if (!state.hasEpisode()) return false;
         boolean reversed = history != null && history.isRevPlay();
         Episode relative = state.getRelativeEpisode(reversed ? -1 : 1);
-        if (relative == null) return false;
+        if (relative == null) {
+            // Last episode / movie: still honour the ending by seeking to the
+            // end so playback finishes instead of playing the credits out.
+            if (duration <= 0) return false;
+            host.seekPlayback(duration);
+            return true;
+        }
         if (!relative.isSelected()) {
             nextEpisode(false);
             return true;

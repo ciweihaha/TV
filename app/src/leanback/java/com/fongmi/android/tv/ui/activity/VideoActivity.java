@@ -1082,7 +1082,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost, 
     }
 
     private void onOpeningAdd() {
-        setOpening(Math.max(0, Math.max(0, mHistory.getOpening()) + 1000));
+        setOpening(Math.min(Constant.getOpEdLimit(player().getDuration()), Math.max(0, mHistory.getOpening()) + 1000));
     }
 
     private void onOpeningSub() {
@@ -1110,7 +1110,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost, 
     }
 
     private void onEndingAdd() {
-        setEnding(Math.max(0, Math.max(0, mHistory.getEnding()) + 1000));
+        setEnding(Math.min(Constant.getOpEdLimit(player().getDuration()), Math.max(0, mHistory.getEnding()) + 1000));
     }
 
     private void onEndingSub() {
