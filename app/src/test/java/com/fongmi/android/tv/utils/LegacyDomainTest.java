@@ -28,6 +28,28 @@ public class LegacyDomainTest {
     }
 
     @Test
+    public void migratesDeadVodHostAndOldDefaultToWorkersDev() {
+        assertEquals(LegacyDomain.PRIMARY_VOD_URL,
+                LegacyDomain.migrateVod("https://vod.ciweihaha.dpdns.org/vod.json"));
+        assertEquals(LegacyDomain.PRIMARY_VOD_URL,
+                LegacyDomain.migrateVod("https://vod.ciweihaha.win/agg"));
+        assertEquals(LegacyDomain.PRIMARY_VOD_URL,
+                LegacyDomain.migrateVod(LegacyDomain.BACKUP_VOD_URL));
+        assertEquals("https://example.com/vod.json",
+                LegacyDomain.migrateVod("https://example.com/vod.json"));
+    }
+
+    @Test
+    public void vodCandidatesFallBackForOwnDefaultsOnly() {
+        assertEquals(java.util.List.of(LegacyDomain.PRIMARY_VOD_URL, LegacyDomain.BACKUP_VOD_URL),
+                LegacyDomain.vodCandidates(LegacyDomain.PRIMARY_VOD_URL));
+        assertEquals(java.util.List.of(LegacyDomain.PRIMARY_VOD_URL, LegacyDomain.BACKUP_VOD_URL),
+                LegacyDomain.vodCandidates("https://vod.ciweihaha.dpdns.org/vod.json"));
+        assertEquals(java.util.List.of("https://example.com/vod.json"),
+                LegacyDomain.vodCandidates("https://example.com/vod.json"));
+    }
+
+    @Test
     public void leavesNewDomainAndNullAlone() {
         assertEquals("https://live.ciweihaha.dpdns.org/vod.json",
                 LegacyDomain.migrate("https://live.ciweihaha.dpdns.org/vod.json"));

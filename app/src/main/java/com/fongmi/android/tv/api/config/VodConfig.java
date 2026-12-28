@@ -13,6 +13,7 @@ import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.event.ConfigEvent;
 import com.fongmi.android.tv.event.RefreshEvent;
 import com.fongmi.android.tv.impl.Callback;
+import com.fongmi.android.tv.utils.LegacyDomain;
 import com.fongmi.android.tv.utils.UrlUtil;
 import com.github.catvod.bean.Doh;
 import com.github.catvod.bean.Header;
@@ -135,10 +136,31 @@ public class VodConfig extends BaseConfig {
         if (!node) runtime.clear();
         NodeRuntimeApi.LoadedConfig loaded = null;
         try {
-            if (node) loaded = runtime.loadConfig(config.getUrl());
-            String json = node ? loaded.json() : Decoder.getJson(UrlUtil.convert(config.getUrl()), TAG);
-            runtime.prune(loaded, Config.getAll(VOD).stream().map(Config::getUrl).toList(), config.getUrl());
-            checkJson(config, Json.parse(json).getAsJsonObject(), loaded);
+            if (node) {
+                loaded = runtime.loadConfig(config.getUrl());
+                runtime.prune(loaded, Config.getAll(VOD).stream().map(Config::getUrl).toList(), config.getUrl());
+                checkJson(config, Json.parse(loaded.json()).getAsJsonObject(), loaded);
+                return;
+            }
+            // 备用切换（2026-12-28）：自家默认点播按 [workers.dev 主配置,
+            // live dpdns 备配置] 顺序试，主源拉取失败/内容无效自动切备源；
+            // 存量地址不改写成备源，主源恢复后下次仍先试主源。
+            // 用户自填地址 vodCandidates 只回它自己，不擅自换源。
+            Throwable lastError = null;
+            for (String candidate : LegacyDomain.vodCandidates(config.getUrl())) {
+                try {
+                    String json = Decoder.getJson(UrlUtil.convert(candidate), TAG);
+                    JsonObject object = Json.parse(json).getAsJsonObject();
+                    if (object.has("msg")) throw new Exception(object.get("msg").getAsString());
+                    if (!object.has("sites") && !object.has("urls")) throw new Exception("Vod config has no sites");
+                    runtime.prune(null, Config.getAll(VOD).stream().map(Config::getUrl).toList(), config.getUrl());
+                    checkJson(config, object, null);
+                    return;
+                } catch (Throwable e) {
+                    lastError = e;
+                }
+            }
+            throw lastError == null ? new Exception("Vod config load failed") : lastError;
         } catch (Throwable e) {
             if (node) runtime.fail(loaded);
             throw e;

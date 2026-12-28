@@ -53,8 +53,12 @@ public class Config {
     @SerializedName("assrt")
     private String assrt;
 
-    /** 新装默认点播地址（用户自有聚合源，20 站合一）。只在地址为空时填入，绝不覆盖用户已填的值。 */
-    public static final String DEFAULT_VOD_URL = "https://live.ciweihaha.dpdns.org/vod.json";
+    /** 新装默认点播地址（2026-12-28：vod 子域名断开，改走 okys-agg workers.dev
+     * 主配置，拉取失败自动切备配置，见 LegacyDomain.vodCandidates）。
+     * 只在地址为空时填入；已存的旧默认/坏源地址由 migrateVod 改写，
+     * 用户自填的其他地址绝不覆盖。 */
+    public static final String DEFAULT_VOD_URL = LegacyDomain.PRIMARY_VOD_URL;
+    public static final String FALLBACK_VOD_URL = LegacyDomain.BACKUP_VOD_URL;
     /** 新装默认直播地址。只在地址为空时填入，绝不覆盖用户已填的值。 */
     public static final String DEFAULT_LIVE_URL = "https://live.ciweihaha.dpdns.org/live.m3u";
 
@@ -96,11 +100,13 @@ public class Config {
         AppDatabase.get().getConfigDao().delete(url, type);
     }
 
-    /** 域名迁移（2026-12-15）：已存地址若在已过期的旧域名 ciweihaha.win 下，改写到新域名 ciweihaha.dpdns.org 并存回；其他地址不动。 */
+    /** 域名迁移（2026-12-15 旧域名、2026-12-28 点播坏源）：已存地址若在
+     * 已过期的旧域名 ciweihaha.win 下改写到 ciweihaha.dpdns.org；点播的
+     * vod 坏源与旧默认再改到 workers.dev 主配置。其他地址不动。 */
     private static void migrateLegacyDomain(Config item) {
         String url = item.getUrl();
         if (url == null) return;
-        String migrated = LegacyDomain.migrate(url);
+        String migrated = item.getType() == 0 ? LegacyDomain.migrateVod(url) : LegacyDomain.migrate(url);
         if (!migrated.equals(url)) {
             item.setUrl(migrated);
             item.save();
