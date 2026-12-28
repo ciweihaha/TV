@@ -584,11 +584,14 @@ public class VodPlaybackController {
         if (!state.hasEpisode()) return false;
         boolean reversed = history != null && history.isRevPlay();
         Episode relative = state.getRelativeEpisode(reversed ? -1 : 1);
-        if (relative == null) {
-            // Last episode / movie: still honour the ending by seeking to the
-            // end so playback finishes instead of playing the credits out.
+        if (relative == null || !state.hasRelativeEpisode(reversed ? -1 : 1)) {
+            // Last episode / movie (getRelativeEpisode clamps to the current
+            // episode at the boundary, so it never returns null there):
+            // finish directly instead of seeking to the exact duration,
+            // which can land in broken tail segments and timeout without
+            // ever delivering STATE_ENDED.
             if (duration <= 0) return false;
-            host.seekPlayback(duration);
+            host.finishPlaybackAtEnding(duration);
             return true;
         }
         if (!relative.isSelected()) {

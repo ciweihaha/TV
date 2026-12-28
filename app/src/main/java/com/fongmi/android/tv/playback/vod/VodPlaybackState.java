@@ -125,6 +125,14 @@ public class VodPlaybackState {
         return episodes != null && !episodes.isEmpty();
     }
 
+    boolean hasRelativeEpisode(int offset) {
+        if (!hasFlags()) return false;
+        List<Episode> episodes = getFlag().getEpisodes();
+        if (episodes == null || episodes.isEmpty()) return false;
+        int position = getFlag().getPosition() + offset;
+        return position >= 0 && position < episodes.size();
+    }
+
     Episode getRelativeEpisode(int offset) {
         if (!hasFlags()) return null;
         Flag flag = getFlag();

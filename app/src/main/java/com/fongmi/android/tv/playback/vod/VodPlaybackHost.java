@@ -78,6 +78,17 @@ public interface VodPlaybackHost {
 
     void seekPlayback(long position);
 
+    /**
+     * Last episode reached the ending marker: finish playback directly.
+     * Seeking to the exact duration is unreliable (HLS duration is an
+     * estimate; the seek lands in the tail segments and can buffer/timeout
+     * instead of delivering STATE_ENDED), so hosts should pause and run
+     * their normal playback-ended path.
+     */
+    default void finishPlaybackAtEnding(long duration) {
+        seekPlayback(duration);
+    }
+
     default void setPlaybackEnding(long endingMs) {
     }
 

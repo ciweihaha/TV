@@ -600,6 +600,17 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost, 
     }
 
     @Override
+    public void finishPlaybackAtEnding(long duration) {
+        if (isWebPlaybackActive()) {
+            seekPlayback(duration);
+            return;
+        }
+        mVod.saveHistory(false, System.currentTimeMillis(), duration, duration);
+        player().pause();
+        onPlaybackEnded();
+    }
+
+    @Override
     protected long endingDurationMs() {
         return mHistory == null ? 0 : mHistory.getEnding();
     }
