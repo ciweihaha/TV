@@ -883,7 +883,10 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, T
 
     @Override
     public void finishVod() {
-        finish();
+        // Last episode finished: return to the detail/episode list in this
+        // same activity instead of closing the whole page.
+        player().pause();
+        exitFullscreen();
     }
 
     private void checkId() {

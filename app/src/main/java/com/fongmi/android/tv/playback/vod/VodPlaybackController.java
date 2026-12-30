@@ -403,6 +403,14 @@ public class VodPlaybackController {
     }
 
     public void playbackError(String msg) {
+        if (state.getPendingRequest() != null) return;
+        // Last episode already inside the ending (credits) zone: a tail
+        // segment error here must not fall back to another line/source and
+        // re-parse; the episode is effectively finished, return to list.
+        if (isLastEpisode() && VodSkipPolicy.shouldSkipEnding(state.getHistory(), host.getPlayerPosition(), host.getPlayerDuration())) {
+            host.finishVod();
+            return;
+        }
         preloader.clear();
         if (isResolvedPlayback()) cancelResolvedPlayback();
         host.resetPlaybackForError(msg);
@@ -421,7 +429,23 @@ public class VodPlaybackController {
     }
 
     public void playbackEnded() {
+        if (state.getPendingRequest() != null) return;
+        // Last episode / movie finished (natural STATE_ENDED or the ending
+        // marker via finishPlaybackAtEnding): return to the detail/episode
+        // list instead of staying on the player with a "no next" toast.
+        // getRelativeEpisode clamps at the boundary, so nextEpisode would
+        // re-select the current episode; never parse a next episode here.
+        if (isLastEpisode()) {
+            host.finishVod();
+            return;
+        }
         nextEpisode(true);
+    }
+
+    private boolean isLastEpisode() {
+        if (!state.hasEpisode()) return false;
+        boolean reversed = state.getHistory() != null && state.getHistory().isRevPlay();
+        return !state.hasRelativeEpisode(reversed ? -1 : 1);
     }
 
     private boolean isPlaybackResolutionFailed() {
@@ -605,6 +629,13 @@ public class VodPlaybackController {
 
     public long startPositionMs() {
         History history = state.getHistory();
+        // Reopening a finished last episode/movie: the saved position sits
+        // in the ending zone (or at duration), which would instantly end
+        // playback again. Restart from the opening instead.
+        if (history != null && isLastEpisode() && history.getDuration() > 0 && history.getPosition() >= 0
+                && history.getPosition() >= history.getDuration() - Math.max(VodSkipPolicy.effectiveEndingMs(history, history.getDuration()), 1000)) {
+            return openingPositionMs();
+        }
         return VodSkipPolicy.startPositionMs(history, state.getQuality(), history == null ? C.TIME_UNSET : history.getPosition());
     }
 

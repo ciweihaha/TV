@@ -32,7 +32,7 @@ final class VodSkipPolicy {
         if (history == null || durationMs <= 0) return 0;
         long ending = history.getEnding();
         if (ending <= 0) return 0;
-        return Math.min(ending, Constant.getOpEdLimit(durationMs));
+        return Math.min(Math.min(ending, Constant.getOpEdLimit(durationMs)), durationMs / 2);
     }
 
     static boolean shouldSkipEnding(History history, long positionMs, long durationMs) {

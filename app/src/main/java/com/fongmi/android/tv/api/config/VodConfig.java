@@ -182,6 +182,7 @@ public class VodConfig extends BaseConfig {
             return;
         }
         parseConfig(config, object);
+        if (getSites().isEmpty()) throw new Exception("Vod config has no sites");
         if (loaded != null) NodeRuntime.get().accept(loaded);
     }
 

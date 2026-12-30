@@ -33,6 +33,7 @@ public class LivePlaybackController {
     private static final long[] RETRY_DELAYS = {1000, 2000};
 
     private int errorRetries;
+    private long lastErrorTime;
     private boolean retryPending;
     private LivePlayRequest lastRequest;
     private final Runnable retryTask;
@@ -139,7 +140,10 @@ public class LivePlaybackController {
     }
 
     private void startResolvedPlayback(Result result, LivePlayRequest request, String realUrl) {
-        errorRetries = 0;
+        // Do not reset errorRetries here: a channel whose URL resolves but
+        // whose segments keep failing would loop resolve->error->retry
+        // forever and never surface an error. Retries reset on channel
+        // selection, or after a long stable stretch (see trySameLineRetry).
         long position = result.hasPosition() ? result.getPosition() : request.getPosition();
         state.setPlayingRequest(request, realUrl);
         host.startPlayback(result, position, publishPlaybackMetadata(getEpgData(request)));
@@ -171,6 +175,9 @@ public class LivePlaybackController {
         if (channel == null) return false;
         if (LiveSetting.isChange() && !channel.isLast()) return false;
         if (lastRequest == null || lastRequest.isCatchup() || !lastRequest.matches(channel)) return false;
+        long now = System.currentTimeMillis();
+        if (now - lastErrorTime > 5 * 60 * 1000L) errorRetries = 0;
+        lastErrorTime = now;
         if (errorRetries >= MAX_ERROR_RETRIES) return false;
         retryPending = true;
         App.post(retryTask, RETRY_DELAYS[errorRetries]);

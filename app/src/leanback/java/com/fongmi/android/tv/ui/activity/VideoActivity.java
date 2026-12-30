@@ -845,7 +845,10 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost, 
 
     @Override
     public void finishVod() {
-        finish();
+        // Last episode finished: return to the detail/episode list in this
+        // same activity instead of closing the whole page.
+        player().pause();
+        if (isFullscreen()) exitFullscreen();
     }
 
     private void checkCast() {

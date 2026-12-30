@@ -48,6 +48,15 @@ public class VodSkipPolicyTest {
     }
 
     @Test
+    public void veryShortEpisodeEndingNeverCoversWholeEpisode() {
+        long duration = TimeUnit.MINUTES.toMillis(2);
+        History history = historyWithEnding(TimeUnit.MINUTES.toMillis(3));
+        assertEquals(TimeUnit.MINUTES.toMillis(1), VodSkipPolicy.effectiveEndingMs(history, duration));
+        assertFalse(VodSkipPolicy.shouldSkipEnding(history, 0, duration));
+        assertTrue(VodSkipPolicy.shouldSkipEnding(history, TimeUnit.MINUTES.toMillis(1), duration));
+    }
+
+    @Test
     public void shortEpisodeEndingClampedToThreeMinutes() {
         long duration = TimeUnit.MINUTES.toMillis(10);
         History history = historyWithEnding(TimeUnit.MINUTES.toMillis(9));
