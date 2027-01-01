@@ -20,10 +20,10 @@ public class VodOvalHolder extends BaseVodHolder {
         this.listener = listener;
     }
 
-    public void setSize(int[] size) {
+    public VodOvalHolder size(int[] size) {
         binding.image.getLayoutParams().width = size[0];
         binding.image.getLayoutParams().height = size[1];
-        binding.image.requestLayout();
+        return this;
     }
 
     @Override

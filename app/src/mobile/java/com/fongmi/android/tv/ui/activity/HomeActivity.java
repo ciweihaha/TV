@@ -3,12 +3,12 @@ package com.fongmi.android.tv.ui.activity;
 import android.app.PendingIntent;
 import android.app.SearchManager;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.text.TextUtils;
 import android.view.MenuItem;
 import android.view.View;
-import android.widget.RelativeLayout;
 
 import androidx.annotation.NonNull;
 import androidx.core.content.pm.ShortcutInfoCompat;
@@ -19,6 +19,7 @@ import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.viewbinding.ViewBinding;
 
+import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.Updater;
 import com.fongmi.android.tv.api.config.LiveConfig;
@@ -51,7 +52,6 @@ import com.fongmi.android.tv.ui.fragment.SettingPreloadFragment;
 import com.fongmi.android.tv.ui.fragment.VodFragment;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.PermissionUtil;
-import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Util;
 import com.github.catvod.net.OkHttp;
 import com.github.catvod.utils.Task;
@@ -73,6 +73,7 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
     private ActivityHomeBinding mBinding;
     private Intent pendingAction;
     private boolean actionReady;
+    private int orientation;
 
     @Override
     protected ViewBinding getBinding() {
@@ -107,12 +108,16 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
     protected void initView(Bundle savedInstanceState) {
         if (savedInstanceState == null || !savedInstanceState.getBoolean(STATE_ACTION_HANDLED)) pendingAction = getIntent();
         new ViewModelProvider(this).get(SiteViewModel.class).getAction().observe(this, result -> WebActivity.handleAction(this, result));
+        orientation = getResources().getConfiguration().orientation;
         mBinding.navigation.setOnItemSelectedListener(this);
-        mBinding.rail.setOnItemSelectedListener(this);
         initFragment(savedInstanceState);
-        mBinding.getRoot().addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> layoutNavigation(right - left, bottom - top));
         Updater.get().start(this, false);
         checkPermission();
+    }
+
+    @Override
+    protected void initEvent() {
+        mBinding.navigation.findViewById(R.id.live).setOnLongClickListener(this::addShortcut);
     }
 
     private void checkAction(Intent intent) {
@@ -226,36 +231,9 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
     }
 
     private void setNavigation() {
-        boolean live = LiveConfig.hasUrl();
-        setNavigation(mBinding.navigation, live);
-        setNavigation(mBinding.rail, live);
-    }
-
-    private void setNavigation(NavigationBarView navigation, boolean live) {
-        navigation.getMenu().findItem(R.id.vod).setVisible(true);
-        navigation.getMenu().findItem(R.id.setting).setVisible(true);
-        navigation.getMenu().findItem(R.id.live).setVisible(live);
-        if (live) navigation.findViewById(R.id.live).setOnLongClickListener(this::addShortcut);
-    }
-
-    private NavigationBarView getNavigation() {
-        return isVisible(mBinding.rail) ? mBinding.rail : mBinding.navigation;
-    }
-
-    private void layoutNavigation(int width, int height) {
-        View root = mBinding.getRoot();
-        int availableWidth = width - root.getPaddingLeft() - root.getPaddingRight();
-        int availableHeight = height - root.getPaddingTop() - root.getPaddingBottom();
-        boolean side = availableWidth >= ResUtil.dp2px(this, 840) && availableHeight >= ResUtil.dp2px(this, 480);
-        if (side == isVisible(mBinding.rail)) return;
-        int selected = getNavigation().getSelectedItemId();
-        mBinding.rail.setVisibility(side ? View.VISIBLE : View.GONE);
-        mBinding.navigation.setVisibility(side ? View.GONE : View.VISIBLE);
-        if (selected != 0) getNavigation().getMenu().findItem(selected).setChecked(true);
-        RelativeLayout.LayoutParams params = (RelativeLayout.LayoutParams) mBinding.container.getLayoutParams();
-        params.addRule(RelativeLayout.END_OF, side ? R.id.rail : 0);
-        params.addRule(RelativeLayout.ABOVE, side ? 0 : R.id.navigation);
-        mBinding.container.setLayoutParams(params);
+        mBinding.navigation.getMenu().findItem(R.id.vod).setVisible(true);
+        mBinding.navigation.getMenu().findItem(R.id.setting).setVisible(true);
+        mBinding.navigation.getMenu().findItem(R.id.live).setVisible(LiveConfig.hasUrl());
     }
 
     private boolean openLive() {
@@ -271,7 +249,7 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
     }
 
     public void change(int position) {
-        if (position < 2) getNavigation().setSelectedItemId(position == 0 ? R.id.vod : R.id.setting);
+        if (position < 2) mBinding.navigation.setSelectedItemId(position == 0 ? R.id.vod : R.id.setting);
         else mManager.change(position);
     }
 
@@ -310,14 +288,27 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
     }
 
     @Override
+    public void onConfigurationChanged(@NonNull Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        App.post(() -> checkOrientation(newConfig), 100);
+    }
+
+    @Override
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         outState.putBoolean(STATE_ACTION_HANDLED, pendingAction == null);
         super.onSaveInstanceState(outState);
     }
 
+    private void checkOrientation(Configuration newConfig) {
+        if (orientation != newConfig.orientation) {
+            orientation = newConfig.orientation;
+            RefreshEvent.home();
+        }
+    }
+
     @Override
     protected void onBackInvoked() {
-        if (!getNavigation().getMenu().findItem(R.id.vod).isVisible()) {
+        if (!mBinding.navigation.getMenu().findItem(R.id.vod).isVisible()) {
             setNavigation();
         } else if (mManager.isVisible(4) || mManager.isVisible(5)) {
             change(2);
