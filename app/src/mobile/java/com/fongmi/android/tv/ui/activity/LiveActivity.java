@@ -731,7 +731,6 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
 
     @Override
     public void preparePlaybackForRefresh(boolean retry) {
-        mInput.cancelSeek();
         player().prepareForReplacement(retry);
     }
 
