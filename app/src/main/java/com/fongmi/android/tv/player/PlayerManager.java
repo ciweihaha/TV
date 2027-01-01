@@ -749,7 +749,7 @@ public class PlayerManager implements ParseCallback {
         playbackReporter.clear();
         timeshift.clear();
         endSpeedPress();
-        if (retry) startupTimeout.cancel();
+        if (retry) App.removeCallbacks(runnable);
         else reset();
         clearPreload();
         stopParse();
