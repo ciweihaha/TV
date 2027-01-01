@@ -1,5 +1,6 @@
 package com.fongmi.android.tv.player.exo;
 
+import android.app.ActivityManager;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -50,7 +51,8 @@ final class ExoPlayerSession {
 
     private static final String TAG = ExoPlayerSession.class.getSimpleName();
     private static final int MAX_PRELOAD_BUFFER_BYTES = 64 * 1024 * 1024;
-    private static final int LIBASS_MAX_RENDER_PIXELS = 1920 * 1080;
+    private static final int LIBASS_MAX_RENDER_PIXELS = 3840 * 2160;
+    private static final int LIBASS_LOW_RAM_MAX_RENDER_PIXELS = 1920 * 1080;
     private static final int LIBASS_MAX_BITMAP_CACHE_SIZE_MB = 48;
     private static final int LIBASS_MAX_GLYPH_COUNT = 4096;
     private static final long PRELOAD_DURATION_MS = 10_000;
@@ -251,7 +253,7 @@ final class ExoPlayerSession {
         ExternalFont.Item font = SubtitleSetting.getFont();
         String fontFamily = font == null ? null : font.familyName();
         String fontsDirectory = ExternalFont.getDirectory().getAbsolutePath();
-        LibassConfiguration configuration = new LibassConfiguration.Builder().setFontConfig(fontConfigPath).setFontsDirectory(fontsDirectory).setDefaultFontFamily(fontFamily).setMaximumRenderPixels(LIBASS_MAX_RENDER_PIXELS).setMaximumGlyphCount(LIBASS_MAX_GLYPH_COUNT).setMaximumBitmapCacheSizeMb(LIBASS_MAX_BITMAP_CACHE_SIZE_MB).build();
+        LibassConfiguration configuration = new LibassConfiguration.Builder().setFontConfig(fontConfigPath).setFontsDirectory(fontsDirectory).setDefaultFontFamily(fontFamily).setMaximumRenderPixels(getMaximumLibassRenderPixels()).setMaximumGlyphCount(LIBASS_MAX_GLYPH_COUNT).setMaximumBitmapCacheSizeMb(LIBASS_MAX_BITMAP_CACHE_SIZE_MB).build();
         // Fork note (round 139 / v5.9.16): upstream 5380d11 calls the one-arg
         // LibassPlaybackSession(configuration) from its private Media3 build. The
         // public build only offers (configuration, enabled); libass has no
@@ -318,4 +320,9 @@ final class ExoPlayerSession {
     private record PreloadRequest(MediaItem mediaItem, long startPositionMs, Runnable onReady, Runnable onError) {
     }
 
+
+    private static int getMaximumLibassRenderPixels() {
+        ActivityManager manager = App.get().getSystemService(ActivityManager.class);
+        return manager != null && manager.isLowRamDevice() ? LIBASS_LOW_RAM_MAX_RENDER_PIXELS : LIBASS_MAX_RENDER_PIXELS;
+    }
 }

@@ -32,7 +32,7 @@ public interface LivePlaybackHost {
 
     void onCatchupRequested();
 
-    void preparePlaybackForRefresh();
+    void preparePlaybackForRefresh(boolean retry);
 
     void stopPlaybackForRefresh();
 

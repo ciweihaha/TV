@@ -745,11 +745,12 @@ public class PlayerManager implements ParseCallback {
         setDanmakuConfig(DanmakuSetting.getConfig());
     }
 
-    public void prepareForReplacement() {
+    public void prepareForReplacement(boolean retry) {
         playbackReporter.clear();
         timeshift.clear();
         endSpeedPress();
-        reset();
+        if (retry) startupTimeout.cancel();
+        else reset();
         clearPreload();
         stopParse();
     }

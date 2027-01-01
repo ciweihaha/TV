@@ -535,8 +535,7 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
 
     @Override
     protected boolean onRefresh() {
-        mLive.refresh();
-        return true;
+        return mLive.refreshAfterError();
     }
 
     @Override
@@ -846,9 +845,9 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
     }
 
     @Override
-    public void preparePlaybackForRefresh() {
+    public void preparePlaybackForRefresh(boolean retry) {
         mInput.cancelSeek();
-        player().prepareForReplacement();
+        player().prepareForReplacement(retry);
     }
 
     @Override

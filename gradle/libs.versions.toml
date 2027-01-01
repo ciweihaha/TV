@@ -24,7 +24,7 @@ startup = "1.2.0"
 swiperefreshlayout = "1.2.0"
 viewpager2 = "1.1.0"
 
-androidGifDrawable = "1.2.32"
+androidGifDrawable = "1.2.34"
 androidautosize = "1.2.1"
 commonsCompress = "1.28.0"
 customactivityoncrash = "2.4.0"
@@ -44,11 +44,11 @@ nanohttpd = "2.3.1"
 newpipeextractor = "v0.27.1"
 okhttp = "5.5.1"
 permissionx = "1.8.1"
-protobufJavalite = "4.36.2"
+protobufJavalite = "4.37.1"
 simpleXml = "2.7.1"
 textdrawable = "1.0.3"
 zxingAndroidEmbedded = "4.3.0"
-zxingCore = "3.5.4"
+zxingCore = "3.6.0"
 
 [libraries]
 annotation = { group = "androidx.annotation", name = "annotation", version.ref = "annotation" }
@@ -68,6 +68,7 @@ splashscreen = { group = "androidx.core", name = "core-splashscreen", version.re
 startup = { group = "androidx.startup", name = "startup-runtime", version.ref = "startup" }
 swiperefreshlayout = { group = "androidx.swiperefreshlayout", name = "swiperefreshlayout", version.ref = "swiperefreshlayout" }
 viewpager2 = { group = "androidx.viewpager2", name = "viewpager2", version.ref = "viewpager2" }
+window-java = "androidx.window:window-java:1.5.1"
 
 android-gif-drawable = { group = "pl.droidsonroids.gif", name = "android-gif-drawable", version.ref = "androidGifDrawable" }
 androidautosize = { group = "com.github.JessYanCoding", name = "AndroidAutoSize", version.ref = "androidautosize" }

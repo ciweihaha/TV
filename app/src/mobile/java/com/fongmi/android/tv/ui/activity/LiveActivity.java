@@ -3,6 +3,7 @@ package com.fongmi.android.tv.ui.activity;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
@@ -10,6 +11,7 @@ import android.text.TextUtils;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.RelativeLayout;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -17,6 +19,7 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Player;
+import androidx.media3.common.VideoSize;
 import androidx.media3.ui.PlayerSeekView;
 import androidx.media3.ui.PlayerView;
 import androidx.recyclerview.widget.RecyclerView;
@@ -59,6 +62,7 @@ import com.fongmi.android.tv.ui.adapter.ChannelAdapter;
 import com.fongmi.android.tv.ui.adapter.EpgDataAdapter;
 import com.fongmi.android.tv.ui.adapter.GroupAdapter;
 import com.fongmi.android.tv.ui.custom.PinchScaleFeedback;
+import com.fongmi.android.tv.ui.custom.PlaybackFold;
 import com.fongmi.android.tv.ui.custom.TouchInput;
 import com.fongmi.android.tv.ui.dialog.CastDialog;
 import com.fongmi.android.tv.ui.dialog.HistoryDialog;
@@ -91,6 +95,10 @@ import java.util.List;
 public class LiveActivity extends PlaybackActivity implements TouchInput.Listener, Biometric.Callback, PassListener, ConfigListener, LiveListener, GroupAdapter.OnClickListener, ChannelAdapter.OnClickListener, EpgDataAdapter.OnClickListener, CastDialog.Listener, InfoDialog.Listener, LivePlaybackHost {
 
     private ActivityLiveBinding mBinding;
+    private PlaybackFold mFold;
+    private boolean mAdaptiveOrientation;
+    private boolean mSplitPlayback;
+    private boolean mChannelsVisibleBeforeBook;
     private LiveViewModel mViewModel;
     private LivePlaybackController mLive;
     private GroupAdapter mGroupAdapter;
@@ -160,11 +168,14 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
     @Override
     protected void onServiceConnected() {
         mLive.onPlaybackServiceReady();
+        if (mFold.isBook() || mFold.isSplit() && !isVisible(mBinding.recycler)) showControl();
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        mAdaptiveOrientation = isAdaptivePlayback();
+        setDefaultOrientation();
         Util.hideSystemUI(this);
     }
 
@@ -172,6 +183,7 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
     protected void initView(Bundle savedInstanceState) {
         super.initView(savedInstanceState);
         mInput = TouchInput.create(this, mBinding.player, this);
+        mFold = new PlaybackFold(this, mBinding.getRoot(), this::onPlaybackLayout);
         mScaleFeedback = new PinchScaleFeedback(mBinding.widget.scale);
         setPadding(mBinding.control.getRoot());
         setPadding(mBinding.recycler, true);
@@ -214,7 +226,7 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
         mBinding.control.action.decoder.setOnClickListener(view -> onDecoder());
         mBinding.control.action.speed.setOnLongClickListener(view -> onSpeedLong());
         mBinding.control.action.getRoot().setOnTouchListener(this::onActionTouch);
-        mBinding.video.setOnTouchListener((view, event) -> mInput.onTouchEvent(event));
+        mBinding.playerPane.setOnTouchListener((view, event) -> mInput.onTouchEvent(event));
     }
 
     private void setRecyclerView() {
@@ -232,7 +244,7 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
         mBinding.control.action.invert.setSelected(LiveSetting.isInvert());
         mBinding.control.action.across.setSelected(LiveSetting.isAcross());
         mBinding.control.action.change.setSelected(LiveSetting.isChange());
-        mBinding.video.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> mPiP.update(this, view));
+        mBinding.playerPane.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> mPiP.update(this, view));
     }
 
     private void setPlaybackMode() {
@@ -260,6 +272,7 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
         mViewModel.parseXml(live);
         setGroup(live);
         setWidth(live);
+        showBookChannels();
     }
 
     private void onPlaybackObserved(PlaybackResult<LivePlayRequest> result) {
@@ -310,7 +323,7 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
     private void setWidth(Live live) {
         int padding = ResUtil.dp2px(48);
         if (live.getWidth() == 0) for (Group item : live.getGroups()) live.setWidth(Math.max(live.getWidth(), ResUtil.getTextWidth(item.getName(), 14)));
-        int width = live.getWidth() == 0 ? 0 : Math.min(live.getWidth() + padding, ResUtil.getScreenWidth() / 4);
+        int width = live.getWidth() == 0 ? 0 : Math.min(live.getWidth() + padding, getControlsWidth() / (mFold.isSplit() ? 3 : 4));
         setWidth(mBinding.group, width);
     }
 
@@ -320,8 +333,54 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
         int padding = ResUtil.dp2px(60);
         if (group.isKeep()) group.setWidth(0);
         if (group.getWidth() == 0) for (Channel item : group.getChannel()) group.setWidth(Math.max(group.getWidth(), (item.getLogo().isEmpty() ? 0 : logo) + ResUtil.getTextWidth(item.getNumber() + item.getName(), 14)));
-        int width = group.getWidth() == 0 ? 0 : Math.min(group.getWidth() + padding, ResUtil.getScreenWidth() / 2);
+        int maxWidth = mFold.isSplit() ? getControlsWidth() * 2 / 3 : getControlsWidth() / 2;
+        int width = group.getWidth() == 0 ? 0 : Math.min(group.getWidth() + padding, maxWidth);
         setWidth(mBinding.channel, width);
+    }
+
+    private int getControlsWidth() {
+        int width = mFold.getControlsWidth();
+        return width > 0 ? width : ResUtil.getScreenWidth(this);
+    }
+
+    private boolean isAdaptivePlayback() {
+        return mFold.isSplit() || PlaybackFold.isWide(getResources().getConfiguration()) || isInMultiWindowMode();
+    }
+
+    private void setDefaultOrientation() {
+        setRequestedOrientation(mAdaptiveOrientation ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+
+    private void onPlaybackLayout() {
+        mFold.layoutPanes(mBinding.playerPane, mBinding.playbackPanel);
+        boolean adaptive = isAdaptivePlayback();
+        if (mAdaptiveOrientation != adaptive && !isInPictureInPictureMode()) {
+            mAdaptiveOrientation = adaptive;
+            setDefaultOrientation();
+        }
+        boolean book = mFold.isBook();
+        boolean controlsChanged = mBinding.control.getRoot().setFold(mFold);
+        if (controlsChanged) layoutChannels(book);
+        if (mGroupAdapter.getItemCount() > 0) setWidth(getHome());
+        if (mGroup != null) setWidth(mGroup);
+        if (mSplitPlayback != mFold.isSplit() || controlsChanged) {
+            mSplitPlayback = mFold.isSplit();
+            if (book || isVisible(mBinding.control.getRoot()) || mSplitPlayback && !isVisible(mBinding.recycler)) showControl();
+        }
+    }
+
+    private void layoutChannels(boolean book) {
+        RelativeLayout.LayoutParams params = (RelativeLayout.LayoutParams) mBinding.recycler.getLayoutParams();
+        int below = book ? R.id.control : 0;
+        if (params.getRule(RelativeLayout.BELOW) == below) return;
+        params.addRule(RelativeLayout.BELOW, below);
+        mBinding.recycler.setLayoutParams(params);
+        if (book) {
+            mChannelsVisibleBeforeBook = isVisible(mBinding.recycler);
+            showBookChannels();
+        } else if (!mChannelsVisibleBeforeBook) {
+            hideUI();
+        }
     }
 
     private void setWidth(View view, int width) {
@@ -370,6 +429,7 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
         setRequestedOrientation(getLockOrient());
         mInput.setLock(isLock());
         checkLockImg();
+        if (mFold.isBook() && isLock()) hideUI();
         showControl();
     }
 
@@ -455,13 +515,21 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
     }
 
     private int getLockOrient() {
+        if (!isLock() && isAdaptivePlayback()) return ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
         return PlaybackOrientation.getLockOrientation(this, isLock(), isRotate());
     }
 
     private void hideUI() {
         if (isGone(mBinding.recycler)) return;
         mBinding.recycler.setVisibility(View.GONE);
+        hideEpg();
+        if (mFold.isBook() && !isLock()) showBookChannels();
+        else mBinding.recycler.setVisibility(View.GONE);
         setPosition();
+    }
+
+    private void showBookChannels() {
+        if (mFold.isBook() && !isLock() && mGroupAdapter.getItemCount() > 0) mBinding.recycler.setVisibility(View.VISIBLE);
     }
 
     private void showUI() {
@@ -520,12 +588,13 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
         if (service() == null || isInPictureInPictureMode()) return;
         mBinding.control.info.setVisibility(player().isEmpty() ? View.GONE : View.VISIBLE);
         mBinding.control.cast.setVisibility(player().isEmpty() ? View.GONE : View.VISIBLE);
-        mBinding.control.right.rotate.setVisibility(isLock() ? View.GONE : View.VISIBLE);
+        mBinding.control.right.rotate.setVisibility(isLock() || mFold.isSplit() ? View.GONE : View.VISIBLE);
         mBinding.control.center.setVisibility(isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.bottom.setVisibility(isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.back.setVisibility(isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.top.setVisibility(isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.getRoot().setVisibility(View.VISIBLE);
+        showBookChannels();
         setR1Callback();
         hideInfo();
     }
@@ -536,6 +605,10 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
     }
 
     private void showInfo() {
+        if (mFold.isBook()) {
+            setInfo();
+            return;
+        }
         mBinding.widget.infoPip.setVisibility(isInPictureInPictureMode() ? View.VISIBLE : View.GONE);
         mBinding.widget.info.setVisibility(isInPictureInPictureMode() ? View.GONE : View.VISIBLE);
         setR3Callback();
@@ -555,7 +628,8 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
     }
 
     private void setR1Callback() {
-        App.post(mR1, Constant.INTERVAL_HIDE);
+        if (mFold.isSplit()) App.removeCallbacks(mR1);
+        else App.post(mR1, Constant.INTERVAL_HIDE);
     }
 
     private void setR3Callback() {
@@ -564,6 +638,7 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
 
     private void onToggle() {
         if (isVisible(mBinding.control.getRoot())) hideControl();
+        else if (mFold.isBook()) showControl();
         else if (isVisible(mBinding.recycler)) hideUI();
         else showUI();
         hideInfo();
@@ -730,8 +805,9 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
     }
 
     @Override
-    public void preparePlaybackForRefresh() {
-        player().prepareForReplacement();
+    public void preparePlaybackForRefresh(boolean retry) {
+        mInput.cancelSeek();
+        player().prepareForReplacement(retry);
     }
 
     @Override
@@ -748,7 +824,7 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
     }
 
     private boolean startWebPlayback(Result result, MediaMetadata metadata) {
-        if (!startWebPlayback(mBinding.video, result, metadata, mInput::onTouchEvent)) return false;
+        if (!startWebPlayback(mBinding.playerPane, result, metadata, mInput::onTouchEvent)) return false;
         updateNavigationKey(mPlaybackKey);
         return true;
     }
@@ -915,8 +991,7 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
 
     @Override
     protected boolean onRefresh() {
-        mLive.refresh();
-        return true;
+        return mLive.refreshAfterError();
     }
 
     @Override
@@ -1058,6 +1133,11 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
     }
 
     @Override
+    protected void onSizeChanged(VideoSize size) {
+        mFold.setVideoSize(size);
+    }
+
+    @Override
     protected void onWebProgressChanged(boolean visible) {
         if (visible) showProgress();
         else hideProgress();
@@ -1065,6 +1145,7 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
 
     @Override
     protected void onWebPlaybackChanged(boolean active) {
+        if (active) mFold.setVideoSize(VideoSize.UNKNOWN);
         PlaybackAction.setWebPlaybackMode(active, mBinding.control.action.player, mBinding.control.action.decoder, mBinding.control.action.speed, mBinding.control.action.scale, mBinding.control.action.text, mBinding.control.action.audio, mBinding.control.action.video);
         if (!active) {
             setPlaybackMode();
@@ -1207,7 +1288,7 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
 
     @Override
     public void onDoubleTap() {
-        if (isVisible(mBinding.recycler)) hideUI();
+        if (!mFold.isBook() && isVisible(mBinding.recycler)) hideUI();
         if (isVisible(mBinding.control.getRoot())) hideControl();
         else showControl();
     }
@@ -1234,6 +1315,7 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
     @Override
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, @NonNull Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        mFold.update();
         if (!isBindingOwner()) return;
         if (isInPictureInPictureMode) {
             setAudioOnly(false);
@@ -1249,66 +1331,3 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        Util.hideSystemUI(this);
-    }
-
-    @Override
-    public void onWindowFocusChanged(boolean hasFocus) {
-        super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) Util.hideSystemUI(this);
-    }
-
-    /**
-     * EPG auto-refresh: re-download the guide when it is due (hourly, day
-     * changed, or the current channel has no programme covering now) and
-     * re-schedule the next hourly check. Skipped until a channel is
-     * selected so it never races the initial guide download at startup.
-     */
-    private void checkEpgRefresh() {
-        App.removeCallbacks(mR4);
-        if (mChannel != null) mViewModel.refreshEpgIfDue(getHome(), mChannel);
-        App.post(mR4, EpgRefreshPolicy.REFRESH_INTERVAL_MS);
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        checkEpgRefresh();
-    }
-
-    @Override
-    protected void onStart() {
-        super.onStart();
-        setStop(false);
-    }
-
-    @Override
-    protected void onStop() {
-        super.onStop();
-        App.removeCallbacks(mR4);
-        if (!isAudioOnly()) setStop(true);
-    }
-
-    @Override
-    protected void onBackInvoked() {
-        if (isVisible(mBinding.control.getRoot())) {
-            hideControl();
-        } else if (isVisible(mBinding.widget.info)) {
-            hideInfo();
-        } else if (isVisible(mBinding.recycler)) {
-            hideUI();
-        } else if (handleWebViewNavigation()) {
-            return;
-        } else if (!isLock()) {
-            if (isTaskRoot()) startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-            super.onBackInvoked();
-        }
-    }
-
-    @Override
-    protected void onDestroy() {
-        if (isBindingOwner() && isOwner()) Source.get().exit();
-        App.removeCallbacks(mR1, mR2, mR3, mR4);
-        super.onDestroy();
-    }
-}
