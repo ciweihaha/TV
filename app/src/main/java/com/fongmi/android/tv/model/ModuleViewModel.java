@@ -106,7 +106,6 @@ public final class ModuleViewModel extends AndroidViewModel {
         super(application);
         this.module = module;
         registerReceiver(application);
-        check();
     }
 
     private void registerReceiver(Application application) {

@@ -25,6 +25,7 @@ public class ModuleFragment extends BaseFragment {
     private FragmentModuleBinding mBinding;
     private ModuleViewModel[] models;
     private ItemModuleBinding[] items;
+    private boolean checkOnShow = true;
 
     public static ModuleFragment newInstance() {
         return new ModuleFragment();
@@ -49,8 +50,12 @@ public class ModuleFragment extends BaseFragment {
     }
 
     private boolean onCheck(MenuItem item) {
-        for (ModuleViewModel model : models) model.check();
+        checkModules();
         return true;
+    }
+
+    private void checkModules() {
+        for (ModuleViewModel model : models) model.check();
     }
 
     private void bind(ItemModuleBinding binding, ModuleViewModel model, int index) {
@@ -79,12 +84,19 @@ public class ModuleFragment extends BaseFragment {
     }
 
     private void refresh() {
-        if (mBinding != null && !isHidden()) for (ModuleViewModel model : models) model.refresh();
+        if (mBinding == null || models == null || isHidden()) return;
+        if (checkOnShow) {
+            checkOnShow = false;
+            checkModules();
+            return;
+        }
+        for (ModuleViewModel model : models) model.refresh();
     }
 
     @Override
     public void onHiddenChanged(boolean hidden) {
-        if (!hidden) refresh();
+        if (hidden) checkOnShow = true;
+        else refresh();
     }
 
     @Override
