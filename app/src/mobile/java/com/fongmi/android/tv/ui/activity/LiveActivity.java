@@ -1331,3 +1331,63 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        mFold.update();
+        Util.hideSystemUI(this);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) Util.hideSystemUI(this);
+    }
+
+    private void checkEpgRefresh() {
+        App.removeCallbacks(mR4);
+        if (mChannel != null) mViewModel.refreshEpgIfDue(getHome(), mChannel);
+        App.post(mR4, EpgRefreshPolicy.REFRESH_INTERVAL_MS);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        checkEpgRefresh();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        mFold.start();
+        setStop(false);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        mFold.stop();
+        App.removeCallbacks(mR4);
+        if (!isAudioOnly()) setStop(true);
+    }
+
+    @Override
+    protected void onBackInvoked() {
+        if (isVisible(mBinding.control.getRoot()) && !mFold.isBook()) {
+            hideControl();
+        } else if (isVisible(mBinding.widget.info)) {
+            hideInfo();
+        } else if (isVisible(mBinding.recycler) && !mFold.isBook()) {
+            hideUI();
+        } else if (handleWebViewNavigation()) {
+            return;
+        } else if (!isLock()) {
+            if (isTaskRoot()) startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            super.onBackInvoked();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (isBindingOwner() && isOwner()) Source.get().exit();
+        App.removeCallbacks(mR1, mR2, mR3, mR4);
+        super.onDestroy();
+    }
+}
